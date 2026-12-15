@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">
+  <title>VP-Rego wiring: Rego 6xx service port (DB9) to ESP32</title>
+  <rect x="0" y="0" width="960" height="520" fill="#ffffff"/>
+
+  <!-- Pump connector -->
+  <rect x="40" y="60" width="210" height="320" rx="10" fill="#f3f5f8" stroke="#1d1d1f" stroke-width="2"/>
+  <text x="145" y="92" text-anchor="middle" font-size="17" font-weight="bold" fill="#1d1d1f">Rego 6xx</text>
+  <text x="145" y="113" text-anchor="middle" font-size="13" fill="#444">DB9 service port</text>
+  <text x="145" y="130" text-anchor="middle" font-size="13" fill="#444">pins 2, 3, 4, 5</text>
+
+  <g font-size="14" fill="#1d1d1f">
+    <text x="60" y="155">2  RxD</text>
+    <text x="60" y="265">3  TxD</text>
+    <text x="60" y="315">4  +5 V</text>
+    <text x="60" y="365">5  GND</text>
+  </g>
+  <g fill="#1d1d1f">
+    <circle cx="250" cy="150" r="4"/>
+    <circle cx="250" cy="260" r="4"/>
+    <circle cx="250" cy="310" r="4"/>
+    <circle cx="250" cy="360" r="4"/>
+  </g>
+
+  <!-- ESP32 -->
+  <rect x="690" y="60" width="230" height="320" rx="10" fill="#eef5ff" stroke="#1d1d1f" stroke-width="2"/>
+  <text x="805" y="92" text-anchor="middle" font-size="17" font-weight="bold" fill="#1d1d1f">ESP32</text>
+  <text x="805" y="113" text-anchor="middle" font-size="13" fill="#444">e.g. ESP32-WROOM-32U</text>
+  <text x="805" y="130" text-anchor="middle" font-size="13" fill="#444">powered by USB 5 V</text>
+  <g font-size="14" fill="#1d1d1f" text-anchor="end">
+    <text x="905" y="155">GPIO33 (TX)</text>
+    <text x="905" y="215">3V3</text>
+    <text x="905" y="265">GPIO32 (RX)</text>
+    <text x="905" y="365">GND</text>
+  </g>
+  <g fill="#1d1d1f">
+    <circle cx="690" cy="150" r="4"/>
+    <circle cx="690" cy="210" r="4"/>
+    <circle cx="690" cy="260" r="4"/>
+    <circle cx="690" cy="360" r="4"/>
+  </g>
+
+  <g stroke="#1d1d1f" stroke-width="2" fill="none">
+    <!-- pin 2 -> GPIO33 -->
+    <line x1="250" y1="150" x2="690" y2="150"/>
+    <!-- pin 3 -> diode -->
+    <line x1="250" y1="260" x2="360" y2="260"/>
+    <!-- diode -> node -> GPIO32 -->
+    <line x1="410" y1="260" x2="690" y2="260"/>
+    <!-- pull-up: node up to resistor -->
+    <line x1="580" y1="260" x2="580" y2="252"/>
+    <line x1="580" y1="218" x2="580" y2="210"/>
+    <line x1="580" y1="210" x2="690" y2="210"/>
+    <!-- GND -->
+    <line x1="250" y1="360" x2="690" y2="360"/>
+    <!-- pin 4 stub -->
+    <line x1="250" y1="310" x2="300" y2="310"/>
+  </g>
+
+  <!-- not connected mark on pin 4 -->
+  <g stroke="#c0392b" stroke-width="2.5">
+    <line x1="292" y1="302" x2="308" y2="318"/>
+    <line x1="308" y1="302" x2="292" y2="318"/>
+  </g>
+  <text x="318" y="315" font-size="13" fill="#c0392b">not connected / ej ansluten</text>
+
+  <!-- Diode D1: anode right (ESP side), cathode (band) left (pump side) -->
+  <g stroke="#1d1d1f" stroke-width="2" fill="#1d1d1f">
+    <polygon points="410,244 410,276 372,260" stroke-linejoin="round"/>
+    <line x1="368" y1="242" x2="368" y2="278" stroke-width="4"/>
+    <line x1="360" y1="260" x2="368" y2="260"/>
+    <line x1="410" y1="260" x2="410" y2="260"/>
+  </g>
+  <text x="389" y="200" text-anchor="middle" font-size="14" font-weight="bold" fill="#1d1d1f">D1</text>
+  <text x="389" y="218" text-anchor="middle" font-size="12" fill="#444">Schottky, e.g. SB150</text>
+  <text x="389" y="234" text-anchor="middle" font-size="12" fill="#444">band (cathode) → pump</text>
+
+  <!-- Resistor R1 (zigzag) between 3V3 and GPIO32 -->
+  <polyline points="580,218 570,222 590,228 570,234 590,240 570,246 580,252" fill="none" stroke="#1d1d1f" stroke-width="2" stroke-linejoin="round"/>
+  <text x="600" y="234" font-size="14" font-weight="bold" fill="#1d1d1f">R1</text>
+  <text x="600" y="250" font-size="12" fill="#444">10 kΩ</text>
+  <circle cx="580" cy="260" r="4.5" fill="#1d1d1f"/>
+
+  <!-- Signal direction hints -->
+  <g font-size="12" fill="#666">
+    <text x="470" y="142" text-anchor="middle">ESP → pump, 3.3 V, normal polarity</text>
+    <text x="480" y="284" text-anchor="middle">pump → ESP, idles low (inverted: true)</text>
+  </g>
+
+  <!-- Notes -->
+  <g font-size="13" fill="#1d1d1f">
+    <text x="40" y="420">The ESP32 is powered from its own USB supply. Do not use pin 4 (+5 V) on the pump.</text>
+    <text x="40" y="441">The diode blocks the pump's 5 V level; R1 pulls GPIO32 up to 3.3 V. Tested with about 1.5 m cable.</text>
+    <text x="40" y="470" fill="#444">ESP32 matas från egen USB-strömkälla. Använd inte stift 4 (+5 V) på pumpen.</text>
+    <text x="40" y="491" fill="#444">Dioden spärrar pumpens 5 V; R1 drar upp GPIO32 till 3,3 V. Testat med ca 1,5 m kabel.</text>
+  </g>
+</svg>

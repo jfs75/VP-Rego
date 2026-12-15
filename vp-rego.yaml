@@ -1,0 +1,1393 @@
+# VP-Rego – ESPHome firmware for IVT heat pumps with a Rego 600-series controller
+# (tested on Rego 637, firmware 3.04, IVT Greenline HT Plus), on an ESP32.
+# Based on BlueAndi/IVTRego6xxControl (MIT), folder rego6xx/.
+#
+# USE AT YOUR OWN RISK. See README.md / README.en.md.
+#
+# WRITES (only when you change a value yourself, never from a timer):
+#   Heat curve (0x0000, menu 1.1, 0..10), Fine adjustment (0x0001, menu 1.2, -10..+10),
+#   Room setpoint (0x0021, menu 1.10, 10..30 °C), Room sensor influence (0x0022, menu 1.11, 0..10),
+#   Summer disconnect (0x0024, menu 1.14, 0..30 °C), Add-heat timer (0x0052, menu 8.1, 1..300 min,
+#   stored in seconds), Add-heat block temperature (0x0053, menu 8.2, -10..+20 °C),
+#   Extra hot water (0x07:0x0001, min), Holiday mode (0x0023, min), Hot water stop temperature
+#   (0x002B), Electric heater allowed (0x003B, 0/1) and External control (0x01:0x201D, 0/1).
+#   The register scanner, custom slots and RAM search only use the read commands 0x02 and 0x04.
+#   Settings are stored in the pump's flash: do not change them from frequent automations.
+#
+# PANEL CONTROL (only when someone clicks on /rego, or the clock sync below), Rego 637 firmware 3.04:
+#   Keys cmd 0x01: left 0x0009, middle 0x000A, right 0x000B, knob 0x0044 (1 / 0x1FFFFF).
+#   Access level cmd 0x01 0x0038: 1 KUND1, 2 KUND2, 4 Service, 8 Factory (only on the version screen).
+#     KUND2/Service/Factory need DisplayTimeout (cmd 0x07, 0x0028) set to 0x0708 (about 30 min) first.
+#   Menu pointer cmd 0x07 0x0039: start screen 0x1EFA, menu 10 Clock 0x369A (other versions differ).
+#   The pump's clock is read with cmd 0x02 0x7B5E–0x7B64 (sec, min, hour, day, month, weekday, year, BCD).
+#   The power key (0x0008) is never used.
+#
+# CLOCK SYNC: every hour at :07 the pump's clock is read (sensor "Pumpens klocka avviker").
+#   At 03:17 it is set through menu 10 if it is off by 30 s or more. This navigates the menus with
+#   addresses that are only verified on firmware 3.04. On any other firmware, remove the 03:17
+#   block under time: -> on_time: before you install.
+#
+# Own dashboard: http://vp-rego.local/rego (the start page redirects there; the ESPHome page with
+#   logs and register tools is at http://vp-rego.local/?esphome). Custom slots: add an address
+#   (0x002F or 0x04:0x0010) under "Registerverktyg" on the ESPHome page. They show up in
+#   Home Assistant as "Custom reg N" (raw/10), are read every 30 s and survive a restart.
+#
+# WIRING (see docs/wiring.svg):
+#   DB9 pin 2 (pump RxD)  -> GPIO33 (ESP TX)
+#   DB9 pin 3 (pump TxD)  -> Schottky diode, cathode (band) towards the pump -> GPIO32 (ESP RX)
+#   10 kOhm between GPIO32 and 3V3
+#   DB9 pin 5 (GND)       -> ESP GND
+#   DB9 pin 4 (+5 V)      -> not connected (power the ESP from USB)
+#
+# The pump's TxD (pin 3) idles low (inverted), hence inverted: true on RX.
+# The pump's RxD (pin 2) has normal polarity, TX is not inverted.
+#
+# Addresses: the Rego 600–635 table (GT1 on 0x0209, GT2 on 0x020A, 0x0053 = add-heat block).
+# Entity names are in Swedish; rename them in Home Assistant if you like.
+
+substitutions:
+  # Device name on the network (vp-rego.local) and the name shown in Home Assistant.
+  device_name: rego-test
+  friendly_name: Värmepump
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+  on_boot:
+    priority: -100
+    then:
+      - lambda: |-
+          id(rego).setLastErrorTextSensor(id(last_error));
+          id(rego).setCommSensor(id(rego_comm));
+          id(rego).setClockOffsetSensor(id(clock_offset));
+          id(rego).setRestartTimerSensor(id(aterstart_kvar));
+          id(rego).setWebAccessAuth("${rego_web_user}", "${rego_web_password}");
+          id(rego).setTimeSource([](std::tm &out) -> bool {
+            auto t = id(sntp_time).now();
+            if (!t.is_valid()) return false;
+            out = t.to_c_tm();
+            return true;
+          });
+          id(rego).setErrorHistoryTextSensor(id(error_history));
+          id(rego).setCustomSpecSetter([](uint8_t idx, const std::string &value) {
+            template_::TemplateText *slots[] = {id(custom_addr_1), id(custom_addr_2), id(custom_addr_3), id(custom_addr_4), id(custom_addr_5)};
+            if (idx < 5) {
+              auto call = slots[idx]->make_call();
+              call.set_value(value);
+              call.perform();
+            }
+          });
+          id(rego).setCustomSensor(0, id(custom_1));
+          id(rego).setCustomSensor(1, id(custom_2));
+          id(rego).setCustomSensor(2, id(custom_3));
+          id(rego).setCustomSensor(3, id(custom_4));
+          id(rego).setCustomSensor(4, id(custom_5));
+          id(rego).setCustomAddress(0, id(custom_addr_1).state);
+          id(rego).setCustomAddress(1, id(custom_addr_2).state);
+          id(rego).setCustomAddress(2, id(custom_addr_3).state);
+          id(rego).setCustomAddress(3, id(custom_addr_4).state);
+          id(rego).setCustomAddress(4, id(custom_addr_5).state);
+  includes:
+    - rego6xx/lib/Rego6xx/Rego6xxBoolRsp.cpp
+    - rego6xx/lib/Rego6xx/Rego6xxBoolRsp.h
+    - rego6xx/lib/Rego6xx/Rego6xxConfirmRsp.cpp
+    - rego6xx/lib/Rego6xx/Rego6xxConfirmRsp.h
+    - rego6xx/lib/Rego6xx/Rego6xxCtrl.cpp
+    - rego6xx/lib/Rego6xx/Rego6xxCtrl.h
+    - rego6xx/lib/Rego6xx/Rego6xxDisplayRsp.cpp
+    - rego6xx/lib/Rego6xx/Rego6xxDisplayRsp.h
+    - rego6xx/lib/Rego6xx/Rego6xxErrorRsp.cpp
+    - rego6xx/lib/Rego6xx/Rego6xxErrorRsp.h
+    - rego6xx/lib/Rego6xx/Rego6xxRsp.cpp
+    - rego6xx/lib/Rego6xx/Rego6xxRsp.h
+    - rego6xx/lib/Rego6xx/Rego6xxSim.cpp
+    - rego6xx/lib/Rego6xx/Rego6xxSim.h
+    - rego6xx/lib/Rego6xx/Rego6xxStdRsp.cpp
+    - rego6xx/lib/Rego6xx/Rego6xxStdRsp.h
+    - rego6xx/lib/Rego6xx/Rego6xxUtil.cpp
+    - rego6xx/lib/Rego6xx/Rego6xxUtil.h
+    - rego6xx/lib/Utilities/SimpleTimer.hpp
+    - rego6xx/custom_helpers.h
+
+esp32:
+  board: esp32dev
+  framework:
+    type: arduino
+    # Optional tuning: the boot log may suggest options for your chip revision
+    # (for example minimum_chip_revision and sram1_as_iram on ESP32 rev 3.x). Add them under
+    #   advanced:
+    # only if the log suggests them for your board. Leaving them out works on all ESP32 revisions.
+
+logger:
+  level: INFO
+  logs:
+    ivt_rego6xx_ctrl.component: WARN
+    rego_scan: INFO
+    rego_larm: INFO
+    rego_skriv: INFO
+    rego_knapp: INFO
+    rego_klocka: INFO
+    rego_sok: INFO
+
+# All passwords and keys (Wi-Fi too) are read in vp-rego/security.yaml from vp-rego/secrets.yaml.
+# Copy vp-rego/secrets.yaml.example to vp-rego/secrets.yaml and fill it in. Never publish secrets.yaml.
+packages:
+  security: !include vp-rego/security.yaml
+
+api:
+  reboot_timeout: 0s
+
+# Time via NTP (works even when Home Assistant is down). Used by the clock sync:
+# the pump's clock is checked every hour and set through menu 10 when needed.
+# Change timezone and servers to suit you.
+time:
+  - platform: sntp
+    id: sntp_time
+    timezone: Europe/Stockholm
+    servers:
+      - 0.se.pool.ntp.org
+      - 1.se.pool.ntp.org
+      - 2.se.pool.ntp.org
+    on_time:
+      # Every hour: read the pump's clock and publish the offset (no menu handling).
+      - seconds: 0
+        minutes: 7
+        then:
+          - lambda: id(rego).requestClockSync(0);
+      # Every night: set the pump's clock through menu 10, only if it is off by 30 s or more.
+      # Menu addresses verified on firmware 3.04 only. Remove this block on other firmware.
+      - seconds: 0
+        minutes: 17
+        hours: 3
+        then:
+          - lambda: id(rego).requestClockSync(1);
+
+# ota: is in vp-rego/security.yaml.
+
+# Wi-Fi name and password are in vp-rego/security.yaml (read from vp-rego/secrets.yaml).
+wifi:
+  ap:
+    ssid: "VP-Rego fallback"
+
+captive_portal:
+
+web_server:
+  port: 80
+  version: 3
+  js_include: "rego6xx/rego_link.js"
+  sorting_groups:
+    - id: sg_temp
+      name: "Temperaturer"
+      sorting_weight: 10
+    - id: sg_drift
+      name: "Drift"
+      sorting_weight: 20
+    - id: sg_regl
+      name: "Reglering"
+      sorting_weight: 30
+    - id: sg_inst
+      name: "Inställningar"
+      sorting_weight: 40
+    - id: sg_front
+      name: "Frontpanel"
+      sorting_weight: 50
+    - id: sg_larm
+      name: "Larm"
+      sorting_weight: 55
+    - id: sg_info
+      name: "Info"
+      sorting_weight: 60
+    - id: sg_custom
+      name: "Egna register"
+      sorting_weight: 70
+
+uart:
+  id: uart_heatpump
+  tx_pin: GPIO33
+  rx_pin:
+    number: GPIO32
+    inverted: true
+    mode:
+      input: true
+      pullup: true
+  baud_rate: 19200
+
+external_components:
+  - source:
+      type: local
+      path: rego6xx/src
+
+ivt_rego6xx_ctrl:
+  id: rego
+  uart_id: uart_heatpump
+
+# The component divides every value from the pump by 10.
+# Temperatures and settings are read every 30 s, outputs and LEDs every 10 s,
+# the display every 30 s and the latest alarm every minute.
+sensor:
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x0209
+    name: "Radiatorretur (GT1)"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    web_server:
+      sorting_group_id: sg_temp
+      sorting_weight: 30
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x020A
+    name: "Ute (GT2)"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    web_server:
+      sorting_group_id: sg_temp
+      sorting_weight: 20
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x020B
+    name: "Varmvatten (GT3)"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    web_server:
+      sorting_group_id: sg_temp
+      sorting_weight: 40
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x020D
+    name: "Inne (GT5)"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    web_server:
+      sorting_group_id: sg_temp
+      sorting_weight: 10
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x020E
+    name: "Hetgas (GT6)"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    web_server:
+      sorting_group_id: sg_temp
+      sorting_weight: 90
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x020F
+    name: "Värmebärare ut (GT8)"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    web_server:
+      sorting_group_id: sg_temp
+      sorting_weight: 50
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x0210
+    name: "Värmebärare retur (GT9)"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    web_server:
+      sorting_group_id: sg_temp
+      sorting_weight: 60
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x0211
+    name: "Brine in (GT10)"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    web_server:
+      sorting_group_id: sg_temp
+      sorting_weight: 70
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x0212
+    name: "Brine ut (GT11)"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    web_server:
+      sorting_group_id: sg_temp
+      sorting_weight: 80
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x006E
+    name: "Radiatorretur börvärde (GT1)"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    web_server:
+      sorting_group_id: sg_regl
+      sorting_weight: 10
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x006F
+    name: "Radiatorretur startgräns (GT1 till)"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    web_server:
+      sorting_group_id: sg_regl
+      sorting_weight: 20
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x0070
+    name: "Radiatorretur stoppgräns (GT1 från)"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    web_server:
+      sorting_group_id: sg_regl
+      sorting_weight: 30
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x002B
+    name: "Varmvatten börvärde (GT3)"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    web_server:
+      sorting_group_id: sg_regl
+      sorting_weight: 40
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x0073
+    name: "Varmvatten startgräns (GT3 till)"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    web_server:
+      sorting_group_id: sg_regl
+      sorting_weight: 50
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x0074
+    name: "Varmvatten stoppgräns (GT3 från)"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    web_server:
+      sorting_group_id: sg_regl
+      sorting_weight: 60
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x006D
+    name: "Framledning börvärde"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+    web_server:
+      sorting_group_id: sg_regl
+      sorting_weight: 70
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x006C
+    id: tillsats_effekt
+    name: "Tillsats effekt"
+    unit_of_measurement: "%"
+    state_class: measurement
+    accuracy_decimals: 0
+    icon: mdi:fire
+    web_server:
+      sorting_group_id: sg_regl
+      sorting_weight: 80
+
+  # Add-heat timer (menu 6.2): time left before add-heat may start.
+  # Timer register 0x04:0x0000 in seconds, counts down from the add-heat timer setting (0x0052).
+  # The component always divides by 10, so ×10 gives seconds and ×10/60 minutes.
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x04
+    ivt_rego6xx_ctrl_addr: 0x0000
+    id: tillskott_kvar
+    name: "Tillskottstimer kvar"
+    unit_of_measurement: "min"
+    device_class: duration
+    state_class: measurement
+    accuracy_decimals: 1
+    icon: mdi:timer-sand
+    filters:
+      - multiply: 0.1666667
+    web_server:
+      sorting_group_id: sg_regl
+      sorting_weight: 85
+
+  # Timer register 0x04:0x0002: restart timer, seconds left before the compressor may start.
+  # Reloaded with 900 s when the compressor stops. Writing it has no effect; service menu 5.6 shortens it.
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x04
+    ivt_rego6xx_ctrl_addr: 0x0002
+    id: aterstart_kvar
+    name: "Återstartstimer kvar"
+    unit_of_measurement: "min"
+    device_class: duration
+    state_class: measurement
+    accuracy_decimals: 1
+    icon: mdi:timer-lock-outline
+    filters:
+      - multiply: 0.1666667
+    web_server:
+      sorting_group_id: sg_regl
+      sorting_weight: 89
+
+  # Running hours (menu 7). Registers from the openHAB Rego 6xx thread, confirmed against the display:
+  #   0x0048 + 0x004A = menu 7.1 (the display wraps at 65536), 0x004C + 0x004E = menu 7.3.
+  #   The registers are unsigned 16-bit hours.
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x0048
+    id: drift_vp_varme
+    name: "Drifttid värmepump värme"
+    unit_of_measurement: "h"
+    state_class: total_increasing
+    accuracy_decimals: 0
+    icon: mdi:heat-pump
+    entity_category: diagnostic
+    filters:
+      # The component divides by 10 and reads signed; the register is unsigned hours.
+      - lambda: |-
+          float h = x * 10.0f;
+          return (h < 0.0f) ? (h + 65536.0f) : h;
+    web_server:
+      sorting_group_id: sg_drift
+      sorting_weight: 120
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x004A
+    id: drift_vp_vv
+    name: "Drifttid värmepump varmvatten"
+    unit_of_measurement: "h"
+    state_class: total_increasing
+    accuracy_decimals: 0
+    icon: mdi:water-boiler
+    entity_category: diagnostic
+    filters:
+      # The component divides by 10 and reads signed; the register is unsigned hours.
+      - lambda: |-
+          float h = x * 10.0f;
+          return (h < 0.0f) ? (h + 65536.0f) : h;
+    web_server:
+      sorting_group_id: sg_drift
+      sorting_weight: 130
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x004C
+    id: drift_till_varme
+    name: "Drifttid tillskott värme"
+    unit_of_measurement: "h"
+    state_class: total_increasing
+    accuracy_decimals: 0
+    icon: mdi:radiator
+    entity_category: diagnostic
+    filters:
+      # The component divides by 10 and reads signed; the register is unsigned hours.
+      - lambda: |-
+          float h = x * 10.0f;
+          return (h < 0.0f) ? (h + 65536.0f) : h;
+    web_server:
+      sorting_group_id: sg_drift
+      sorting_weight: 150
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x004E
+    id: drift_till_vv
+    name: "Drifttid tillskott varmvatten"
+    unit_of_measurement: "h"
+    state_class: total_increasing
+    accuracy_decimals: 0
+    icon: mdi:water-boiler-alert
+    entity_category: diagnostic
+    filters:
+      # The component divides by 10 and reads signed; the register is unsigned hours.
+      - lambda: |-
+          float h = x * 10.0f;
+          return (h < 0.0f) ? (h + 65536.0f) : h;
+    web_server:
+      sorting_group_id: sg_drift
+      sorting_weight: 160
+
+  - platform: template
+    name: "Drifttid värmepump totalt"
+    unit_of_measurement: "h"
+    state_class: total_increasing
+    accuracy_decimals: 0
+    icon: mdi:heat-pump-outline
+    entity_category: diagnostic
+    update_interval: 60s
+    lambda: |-
+      return id(drift_vp_varme).state + id(drift_vp_vv).state;
+    web_server:
+      sorting_group_id: sg_drift
+      sorting_weight: 110
+
+  - platform: template
+    name: "Drifttid tillskott totalt"
+    unit_of_measurement: "h"
+    state_class: total_increasing
+    accuracy_decimals: 0
+    icon: mdi:radiator
+    entity_category: diagnostic
+    update_interval: 60s
+    lambda: |-
+      return id(drift_till_varme).state + id(drift_till_vv).state;
+    web_server:
+      sorting_group_id: sg_drift
+      sorting_weight: 140
+
+  # Ramp time open (0x0042, seconds): time for the add-heat percentage to go 0 -> 100 %. Used by "Tid till elpatron".
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x0042
+    id: ramptid_oppna
+    name: "Ramptid öppna"
+    internal: true
+    unit_of_measurement: "min"
+    filters:
+      - multiply: 0.1666667
+
+  # Time until the immersion heater starts: add-heat timer left + ramp time up to step 1.
+  # Verified with connected power 2/3 (menu 5.2): step 1 switches on when the add-heat
+  # percentage (0x006C) reaches 50 %. Other settings may use another limit: change ELPATRON_STEG1_PROCENT.
+  # The timer only runs when the heat pump cannot keep up; otherwise there is no demand (sensor unknown).
+  - platform: template
+    id: tid_till_elpatron
+    name: "Tid till elpatron"
+    unit_of_measurement: "min"
+    device_class: duration
+    state_class: measurement
+    accuracy_decimals: 0
+    icon: mdi:heating-coil
+    update_interval: 30s
+    lambda: |-
+      static const float ELPATRON_STEG1_PROCENT = 50.0f;
+      static float lastTimer = NAN;
+      static float lastEff = NAN;
+      static uint32_t lastDecreaseMs = 0;
+
+      const float timer  = id(tillskott_kvar).state;   // minutes left
+      const float eff    = id(tillsats_effekt).state;  // % (requested level)
+      const float ramp   = id(ramptid_oppna).state;    // minutes for 0 -> 100 %
+      const uint32_t now = millis();
+
+      if (id(tillsats_steg1).state || id(tillsats_steg2).state) {
+        id(elpatron_status).publish_state("Elpatron igång");
+        return 0.0f;
+      }
+      if (std::isnan(timer) || std::isnan(eff) || std::isnan(ramp)) {
+        return NAN;
+      }
+      if (!std::isnan(lastTimer) && timer < lastTimer) {
+        lastDecreaseMs = now;
+      }
+      lastTimer = timer;
+      const bool effSjunker = !std::isnan(lastEff) && (eff < lastEff);
+      lastEff = eff;
+
+      const bool timerRaknar = (lastDecreaseMs != 0) && (now - lastDecreaseMs < 120000UL);
+      const float rampKvar   = ramp * std::max(0.0f, ELPATRON_STEG1_PROCENT - eff) / 100.0f;
+
+      if (eff > 0.0f && effSjunker) {
+        id(elpatron_status).publish_state("Rampar ner, inget behov");
+        return NAN;
+      }
+      if (eff > 0.0f) {
+        id(elpatron_status).publish_state("Rampar upp");
+        return rampKvar;
+      }
+      if (timerRaknar) {
+        id(elpatron_status).publish_state("Tillskottstimer räknar");
+        return timer + rampKvar;
+      }
+      id(elpatron_status).publish_state("Inget behov");
+      return NAN;
+    web_server:
+      sorting_group_id: sg_regl
+      sorting_weight: 86
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x0002
+    name: "Kopplingsdifferens"
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    web_server:
+      sorting_group_id: sg_inst
+      sorting_weight: 30
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x0010
+    name: "Kurvjustering -15"
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    web_server:
+      sorting_group_id: sg_inst
+      sorting_weight: 60
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x0012
+    name: "Kurvjustering -10"
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    web_server:
+      sorting_group_id: sg_inst
+      sorting_weight: 70
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x0014
+    name: "Kurvjustering -5"
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    web_server:
+      sorting_group_id: sg_inst
+      sorting_weight: 80
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x0016
+    name: "Kurvjustering 0"
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    web_server:
+      sorting_group_id: sg_inst
+      sorting_weight: 90
+
+  - platform: wifi_signal
+    name: "WiFi-signal"
+    update_interval: 60s
+    web_server:
+      sorting_group_id: sg_info
+      sorting_weight: 20
+
+  - platform: template
+    id: clock_offset
+    name: "Pumpens klocka avviker"
+    unit_of_measurement: "s"
+    state_class: measurement
+    accuracy_decimals: 0
+    update_interval: never
+    icon: mdi:clock-alert-outline
+    entity_category: diagnostic
+    web_server:
+      sorting_group_id: sg_info
+      sorting_weight: 30
+
+  - platform: template
+    id: custom_1
+    name: "Custom reg 1"
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: never
+    icon: mdi:numeric
+    web_server:
+      sorting_group_id: sg_custom
+      sorting_weight: 10
+
+  - platform: template
+    id: custom_2
+    name: "Custom reg 2"
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: never
+    icon: mdi:numeric
+    web_server:
+      sorting_group_id: sg_custom
+      sorting_weight: 20
+
+  - platform: template
+    id: custom_3
+    name: "Custom reg 3"
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: never
+    icon: mdi:numeric
+    web_server:
+      sorting_group_id: sg_custom
+      sorting_weight: 30
+
+  - platform: template
+    id: custom_4
+    name: "Custom reg 4"
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: never
+    icon: mdi:numeric
+    web_server:
+      sorting_group_id: sg_custom
+      sorting_weight: 40
+
+  - platform: template
+    id: custom_5
+    name: "Custom reg 5"
+    state_class: measurement
+    accuracy_decimals: 1
+    update_interval: never
+    icon: mdi:numeric
+    web_server:
+      sorting_group_id: sg_custom
+      sorting_weight: 50
+
+binary_sensor:
+  # Whether the pump answers. After at least 6 missed answers and 60 s without a valid one, all values become unknown.
+  - platform: template
+    id: rego_comm
+    name: "Kontakt med pumpen"
+    device_class: connectivity
+    entity_category: diagnostic
+    web_server:
+      sorting_group_id: sg_info
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x01FE
+    name: "Kompressor"
+    web_server:
+      sorting_group_id: sg_drift
+      sorting_weight: 10
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x01FF
+    id: tillsats_steg1
+    name: "Tillsats steg 1"
+    web_server:
+      sorting_group_id: sg_drift
+      sorting_weight: 20
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x0200
+    id: tillsats_steg2
+    name: "Tillsats steg 2"
+    web_server:
+      sorting_group_id: sg_drift
+      sorting_weight: 30
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x0205
+    name: "Växelventil varmvatten"
+    web_server:
+      sorting_group_id: sg_drift
+      sorting_weight: 40
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x01FD
+    name: "Brinepump"
+    web_server:
+      sorting_group_id: sg_drift
+      sorting_weight: 50
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x0203
+    name: "Radiatorpump"
+    web_server:
+      sorting_group_id: sg_drift
+      sorting_weight: 60
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x0204
+    name: "Värmebärarpump"
+    web_server:
+      sorting_group_id: sg_drift
+      sorting_weight: 70
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x0206
+    name: "Larm"
+    device_class: problem
+    web_server:
+      sorting_group_id: sg_drift
+      sorting_weight: 80
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x00
+    ivt_rego6xx_ctrl_addr: 0x0012
+    name: "Lysdiod ström"
+    web_server:
+      sorting_group_id: sg_front
+      sorting_weight: 10
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x00
+    ivt_rego6xx_ctrl_addr: 0x0013
+    name: "Lysdiod värme"
+    web_server:
+      sorting_group_id: sg_front
+      sorting_weight: 20
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x00
+    ivt_rego6xx_ctrl_addr: 0x0014
+    name: "Lysdiod tillsats"
+    web_server:
+      sorting_group_id: sg_front
+      sorting_weight: 30
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x00
+    ivt_rego6xx_ctrl_addr: 0x0015
+    name: "Lysdiod varmvatten"
+    web_server:
+      sorting_group_id: sg_front
+      sorting_weight: 40
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x00
+    ivt_rego6xx_ctrl_addr: 0x0016
+    name: "Lysdiod larm"
+    web_server:
+      sorting_group_id: sg_front
+      sorting_weight: 50
+
+text_sensor:
+  # Status text for "Tid till elpatron": Inget behov / Tillskottstimer räknar / Rampar upp / Rampar ner, inget behov / Elpatron igång.
+  - platform: template
+    id: elpatron_status
+    name: "Elpatron status"
+    icon: mdi:heating-coil
+    web_server:
+      sorting_group_id: sg_regl
+      sorting_weight: 87
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x20
+    ivt_rego6xx_ctrl_addr: 0x0000
+    name: "Display rad 1"
+    web_server:
+      sorting_group_id: sg_front
+      sorting_weight: 60
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x20
+    ivt_rego6xx_ctrl_addr: 0x0001
+    name: "Display rad 2"
+    web_server:
+      sorting_group_id: sg_front
+      sorting_weight: 70
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x20
+    ivt_rego6xx_ctrl_addr: 0x0002
+    name: "Display rad 3"
+    web_server:
+      sorting_group_id: sg_front
+      sorting_weight: 80
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x20
+    ivt_rego6xx_ctrl_addr: 0x0003
+    name: "Display rad 4"
+    web_server:
+      sorting_group_id: sg_front
+      sorting_weight: 90
+
+  - platform: template
+    id: last_error
+    name: "Senaste larm"
+    icon: mdi:alert-circle-outline
+    web_server:
+      sorting_group_id: sg_larm
+      sorting_weight: 10
+
+  - platform: template
+    id: error_history
+    name: "Larmhistorik"
+    icon: mdi:history
+    web_server:
+      sorting_group_id: sg_larm
+      sorting_weight: 20
+
+  - platform: template
+    id: custom_status
+    internal: true
+    name: "Custom status"
+    icon: mdi:information-outline
+
+number:
+  # Menu 1.1 heat curve, 0-10 per the manual (factory default 4).
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x02
+    ivt_rego6xx_ctrl_cmd_write: 0x03
+    ivt_rego6xx_ctrl_addr: 0x0000
+    ivt_rego6xx_ctrl_min_value: 0
+    ivt_rego6xx_ctrl_max_value: 10
+    ivt_rego6xx_ctrl_step: 0.1
+    name: "Värmekurva"
+    mode: box
+    icon: mdi:chart-bell-curve-cumulative
+    web_server:
+      sorting_group_id: sg_inst
+      sorting_weight: 10
+
+  # Menu 1.2 fine adjustment, -10..+10 per the manual (factory default 0).
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x02
+    ivt_rego6xx_ctrl_cmd_write: 0x03
+    ivt_rego6xx_ctrl_addr: 0x0001
+    ivt_rego6xx_ctrl_min_value: -10
+    ivt_rego6xx_ctrl_max_value: 10
+    ivt_rego6xx_ctrl_step: 0.1
+    name: "Finjustering kurva"
+    mode: box
+    web_server:
+      sorting_group_id: sg_inst
+      sorting_weight: 20
+
+  # Menu 1.10 room temperature, 10-30 °C per the manual (factory default 20). Only matters with a room sensor.
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x02
+    ivt_rego6xx_ctrl_cmd_write: 0x03
+    ivt_rego6xx_ctrl_addr: 0x0021
+    ivt_rego6xx_ctrl_min_value: 10
+    ivt_rego6xx_ctrl_max_value: 30
+    ivt_rego6xx_ctrl_step: 0.1
+    name: "Rumsbörvärde"
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:home-thermometer-outline
+    web_server:
+      sorting_group_id: sg_inst
+      sorting_weight: 40
+
+  # Menu 1.11 room sensor influence, 0-10 in whole steps. Stored as an integer.
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x02
+    ivt_rego6xx_ctrl_cmd_write: 0x03
+    ivt_rego6xx_ctrl_addr: 0x0022
+    ivt_rego6xx_ctrl_min_value: 0
+    ivt_rego6xx_ctrl_max_value: 10
+    ivt_rego6xx_ctrl_step: 1
+    ivt_rego6xx_ctrl_factor: 1
+    name: "Rumsgivarens påverkan"
+    mode: box
+    icon: mdi:home-thermometer
+    web_server:
+      sorting_group_id: sg_inst
+      sorting_weight: 50
+
+  # Menu 1.14 summer disconnect, 0-30 °C in steps of 0.1.
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x02
+    ivt_rego6xx_ctrl_cmd_write: 0x03
+    ivt_rego6xx_ctrl_addr: 0x0024
+    ivt_rego6xx_ctrl_min_value: 0
+    ivt_rego6xx_ctrl_max_value: 30
+    ivt_rego6xx_ctrl_step: 0.1
+    name: "Sommarurkoppling"
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:weather-sunny
+    web_server:
+      sorting_group_id: sg_inst
+      sorting_weight: 60
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x02
+    ivt_rego6xx_ctrl_cmd_write: 0x03
+    ivt_rego6xx_ctrl_addr: 0x0052
+    ivt_rego6xx_ctrl_min_value: 1
+    ivt_rego6xx_ctrl_max_value: 300
+    ivt_rego6xx_ctrl_step: 1
+    # Stored in seconds: raw = minutes * 60. Menu 8.1.
+    ivt_rego6xx_ctrl_factor: 60
+    name: "Tillskottstimer"
+    unit_of_measurement: "min"
+    mode: box
+    icon: mdi:timer-outline
+    web_server:
+      sorting_group_id: sg_inst
+      sorting_weight: 95
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x02
+    ivt_rego6xx_ctrl_cmd_write: 0x03
+    ivt_rego6xx_ctrl_addr: 0x0053
+    ivt_rego6xx_ctrl_min_value: -10
+    ivt_rego6xx_ctrl_max_value: 20
+    ivt_rego6xx_ctrl_step: 0.1
+    name: "Blockerat tillskott"
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:fire-off
+    web_server:
+      sorting_group_id: sg_inst
+      sorting_weight: 100
+
+  # Extra hot water (verified on 3.04):
+  #   write 0x07:0x0001 = minutes, 0 = off. Read back with 0x06:0x0001.
+  #   The pump starts within about 10 s (add-heat step 2 + diverter valve + compressor), counts down
+  #   once a minute and stops by itself at 0. No setting is stored in the pump.
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x06
+    ivt_rego6xx_ctrl_cmd_write: 0x07
+    ivt_rego6xx_ctrl_addr: 0x0001
+    ivt_rego6xx_ctrl_min_value: 0
+    ivt_rego6xx_ctrl_max_value: 240
+    ivt_rego6xx_ctrl_step: 1
+    ivt_rego6xx_ctrl_factor: 1
+    name: "Extra varmvatten"
+    unit_of_measurement: "min"
+    mode: box
+    icon: mdi:water-boiler
+    web_server:
+      sorting_group_id: sg_inst
+      sorting_weight: 105
+
+  # Holiday mode (verified on 3.04):
+  #   system register 0x0023 = minutes left (1 day = 1440), 0 = off. The pump counts down by itself.
+  #   Shown and set in days. The register is unsigned 16-bit, hence at most 45 days.
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x02
+    ivt_rego6xx_ctrl_cmd_write: 0x03
+    ivt_rego6xx_ctrl_addr: 0x0023
+    ivt_rego6xx_ctrl_min_value: 0
+    ivt_rego6xx_ctrl_max_value: 45
+    ivt_rego6xx_ctrl_step: 1
+    ivt_rego6xx_ctrl_factor: 1440
+    ivt_rego6xx_ctrl_unsigned: true
+    name: "Semesterläge"
+    unit_of_measurement: "d"
+    mode: box
+    icon: mdi:airplane
+    web_server:
+      sorting_group_id: sg_inst
+      sorting_weight: 106
+
+  # Hot water stop temperature, same register as the sensor
+  # "Varmvatten börvärde (GT3)". Written as °C × 10, for example 0x03:0x002B = 495 for 49.5 °C.
+  # Limits 35-54 °C from a menu dump of firmware 3.06.
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x02
+    ivt_rego6xx_ctrl_cmd_write: 0x03
+    ivt_rego6xx_ctrl_addr: 0x002B
+    ivt_rego6xx_ctrl_min_value: 35
+    ivt_rego6xx_ctrl_max_value: 54
+    ivt_rego6xx_ctrl_step: 0.5
+    name: "Varmvatten stopptemperatur"
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:water-thermometer
+    web_server:
+      sorting_group_id: sg_inst
+      sorting_weight: 104
+
+  # Electric heater allowed: 1 = allowed, 0 = off (0x03:0x003B).
+  # Controlled with the switch "Elpatron tillåten".
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x02
+    ivt_rego6xx_ctrl_cmd_write: 0x03
+    ivt_rego6xx_ctrl_addr: 0x003B
+    ivt_rego6xx_ctrl_min_value: 0
+    ivt_rego6xx_ctrl_max_value: 1
+    ivt_rego6xx_ctrl_step: 1
+    ivt_rego6xx_ctrl_factor: 1
+    id: elpatron_tillaten_nr
+    name: "Elpatron tillåten (värde)"
+    internal: true
+
+  # External control: 1 = on, 0 = off. Front panel register.
+  # Written with 0x01:0x201D; the value reads back at 0x00:0x001D.
+  # Controlled with the switch "Extern styrning".
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x00
+    ivt_rego6xx_ctrl_cmd_write: 0x01
+    ivt_rego6xx_ctrl_addr: 0x001D
+    ivt_rego6xx_ctrl_write_addr: 0x201D
+    ivt_rego6xx_ctrl_min_value: 0
+    ivt_rego6xx_ctrl_max_value: 1
+    ivt_rego6xx_ctrl_step: 1
+    ivt_rego6xx_ctrl_factor: 1
+    id: extern_styrning_nr
+    name: "Extern styrning (värde)"
+    internal: true
+
+
+switch:
+  # Switches on top of the two 0/1 settings above. They only write when you flip them.
+  - platform: template
+    name: "Elpatron tillåten"
+    icon: mdi:radiator
+    lambda: |-
+      if (std::isnan(id(elpatron_tillaten_nr).state)) return {};
+      return id(elpatron_tillaten_nr).state > 0.5f;
+    turn_on_action:
+      - number.set:
+          id: elpatron_tillaten_nr
+          value: 1
+    turn_off_action:
+      - number.set:
+          id: elpatron_tillaten_nr
+          value: 0
+    web_server:
+      sorting_group_id: sg_inst
+      sorting_weight: 107
+
+  - platform: template
+    name: "Extern styrning"
+    icon: mdi:remote
+    lambda: |-
+      if (std::isnan(id(extern_styrning_nr).state)) return {};
+      return id(extern_styrning_nr).state > 0.5f;
+    turn_on_action:
+      - number.set:
+          id: extern_styrning_nr
+          value: 1
+    turn_off_action:
+      - number.set:
+          id: extern_styrning_nr
+          value: 0
+    web_server:
+      sorting_group_id: sg_inst
+      sorting_weight: 108
+
+text:
+  - platform: template
+    id: custom_addr_1
+    internal: true
+    name: "Custom reg 1 adress"
+    optimistic: true
+    mode: text
+    initial_value: ""
+    restore_value: true
+    on_value:
+      - lambda: |-
+          std::string reg;
+          if (x.empty()) {
+            id(rego).setCustomAddress(0, "");
+            id(custom_status).publish_state("Custom reg 1 tömd");
+          } else if (!rego_normalize_reg(x, reg)) {
+            id(rego).setCustomAddress(0, "");
+            id(custom_status).publish_state("Custom reg 1: ogiltig adress '" + x + "'");
+          } else if (reg != x) {
+            auto call = id(custom_addr_1).make_call();
+            call.set_value(reg);
+            call.perform();
+          } else {
+            id(rego).setCustomAddress(0, reg);
+            id(custom_status).publish_state("Custom reg 1 = " + reg);
+          }
+
+  - platform: template
+    id: custom_addr_2
+    internal: true
+    name: "Custom reg 2 adress"
+    optimistic: true
+    mode: text
+    initial_value: ""
+    restore_value: true
+    on_value:
+      - lambda: |-
+          std::string reg;
+          if (x.empty()) {
+            id(rego).setCustomAddress(1, "");
+            id(custom_status).publish_state("Custom reg 2 tömd");
+          } else if (!rego_normalize_reg(x, reg)) {
+            id(rego).setCustomAddress(1, "");
+            id(custom_status).publish_state("Custom reg 2: ogiltig adress '" + x + "'");
+          } else if (reg != x) {
+            auto call = id(custom_addr_2).make_call();
+            call.set_value(reg);
+            call.perform();
+          } else {
+            id(rego).setCustomAddress(1, reg);
+            id(custom_status).publish_state("Custom reg 2 = " + reg);
+          }
+
+  - platform: template
+    id: custom_addr_3
+    internal: true
+    name: "Custom reg 3 adress"
+    optimistic: true
+    mode: text
+    initial_value: ""
+    restore_value: true
+    on_value:
+      - lambda: |-
+          std::string reg;
+          if (x.empty()) {
+            id(rego).setCustomAddress(2, "");
+            id(custom_status).publish_state("Custom reg 3 tömd");
+          } else if (!rego_normalize_reg(x, reg)) {
+            id(rego).setCustomAddress(2, "");
+            id(custom_status).publish_state("Custom reg 3: ogiltig adress '" + x + "'");
+          } else if (reg != x) {
+            auto call = id(custom_addr_3).make_call();
+            call.set_value(reg);
+            call.perform();
+          } else {
+            id(rego).setCustomAddress(2, reg);
+            id(custom_status).publish_state("Custom reg 3 = " + reg);
+          }
+
+  - platform: template
+    id: custom_addr_4
+    internal: true
+    name: "Custom reg 4 adress"
+    optimistic: true
+    mode: text
+    initial_value: ""
+    restore_value: true
+    on_value:
+      - lambda: |-
+          std::string reg;
+          if (x.empty()) {
+            id(rego).setCustomAddress(3, "");
+            id(custom_status).publish_state("Custom reg 4 tömd");
+          } else if (!rego_normalize_reg(x, reg)) {
+            id(rego).setCustomAddress(3, "");
+            id(custom_status).publish_state("Custom reg 4: ogiltig adress '" + x + "'");
+          } else if (reg != x) {
+            auto call = id(custom_addr_4).make_call();
+            call.set_value(reg);
+            call.perform();
+          } else {
+            id(rego).setCustomAddress(3, reg);
+            id(custom_status).publish_state("Custom reg 4 = " + reg);
+          }
+
+  - platform: template
+    id: custom_addr_5
+    internal: true
+    name: "Custom reg 5 adress"
+    optimistic: true
+    mode: text
+    initial_value: ""
+    restore_value: true
+    on_value:
+      - lambda: |-
+          std::string reg;
+          if (x.empty()) {
+            id(rego).setCustomAddress(4, "");
+            id(custom_status).publish_state("Custom reg 5 tömd");
+          } else if (!rego_normalize_reg(x, reg)) {
+            id(rego).setCustomAddress(4, "");
+            id(custom_status).publish_state("Custom reg 5: ogiltig adress '" + x + "'");
+          } else if (reg != x) {
+            auto call = id(custom_addr_5).make_call();
+            call.set_value(reg);
+            call.perform();
+          } else {
+            id(rego).setCustomAddress(4, reg);
+            id(custom_status).publish_state("Custom reg 5 = " + reg);
+          }
+
+button:
+  - platform: template
+    name: "Läs larmhistorik"
+    icon: mdi:history
+    on_press:
+      - lambda: |-
+          id(rego).requestErrorHistory();
+    web_server:
+      sorting_group_id: sg_larm
+      sorting_weight: 30
+
+
+
+
+

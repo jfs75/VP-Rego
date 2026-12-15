@@ -1,0 +1,32 @@
+# VP-Rego security settings. Merged into vp-rego.yaml as a package.
+# !secret in this file reads vp-rego/secrets.yaml (the same folder as this file),
+# so all secrets for VP-Rego live in vp-rego/secrets.yaml, including Wi-Fi.
+
+# The firmware also reads the login, to ask for it on /rego when the access level is raised.
+substitutions:
+  rego_web_user: !secret rego_web_user
+  rego_web_password: !secret rego_web_password
+
+api:
+  encryption:
+    key: !secret rego_api_key
+
+# OTA is encrypted with the API key (no separate password needed).
+ota:
+  - platform: esphome
+    encryption: {}
+
+wifi:
+  ssid: !secret rego_wifi_ssid
+  password: !secret rego_wifi_password
+  ap:
+    password: !secret rego_ap_password
+
+# Login for the ESPHome page (/?esphome) and for /update (firmware upload from the browser).
+# /rego is open for viewing and panel control, but asks for the same login when the access level
+# is raised above KUND1 (KUND2, Service, Factory). Digest does not send the password in clear text.
+web_server:
+  auth:
+    type: digest
+    username: !secret rego_web_user
+    password: !secret rego_web_password
