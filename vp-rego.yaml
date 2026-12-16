@@ -481,9 +481,11 @@ sensor:
 
   # Restart lock (the compressor may not start again until it has run out):
   #   lock left = restart setting 0x0061 (900 s) - (3600 - timer 0x04:0x000A).
-  # Timer 0x04:0x000A is set to 3600 when the compressor stops or the pump is powered on, and counts
-  # down once a second. The pump only copies the lock into timer 0x04:0x0002 while it has a demand,
+  # Timer 0x04:0x000A is held at 3600 while the compressor runs (and set to 3600 at power-on), and
+  # counts down once a second after the compressor stops. The pump only copies the lock into timer 0x04:0x0002 while it has a demand,
   # so 0x04:0x0002 alone shows 0 when idle although the lock is still running (verified on 3.04).
+  # With a demand 0x04:0x0002 is used as is: in 3.06 one kind of demand uses 0x0061 (900 s) and
+  # another 0x0062 (300 s), and the pump knows which applies.
   # Writing these has no effect; "Snabbåterstart (20 s)" under the remote panel on /rego shortens the
   # lock like service menu 5.6.
   - platform: ivt_rego6xx_ctrl
@@ -534,17 +536,20 @@ sensor:
       const float raw = id(aterstart_kvar).state;   // minutes, only while the pump has a demand
       const float t   = id(tid_sedan_stopp).state;  // seconds, counts down from 3600
       const float set = id(aterstart_tid).state;    // seconds, normally 900
+      // While the compressor runs there is no lock (the pump holds 0x04:0x000A at 3600).
+      if (id(kompressor_gar).has_state() && id(kompressor_gar).state) {
+        return 0.0f;
+      }
+      // With a demand the pump fills in its own value (it can use 0x0062 instead of 0x0061
+      // depending on the kind of demand), so that one wins. It goes negative once the lock is over.
+      if (!std::isnan(raw) && raw != 0.0f) {
+        return raw > 0.0f ? raw : 0.0f;
+      }
       if (std::isnan(t) || std::isnan(set)) {
-        return std::isnan(raw) ? NAN : raw;
+        return std::isnan(raw) ? NAN : 0.0f;
       }
-      float left = (t - (3600.0f - set)) / 60.0f;
-      if (left < 0.0f) {
-        left = 0.0f;
-      }
-      if (!std::isnan(raw) && raw > left) {
-        left = raw;
-      }
-      return left;
+      const float left = (t - (3600.0f - set)) / 60.0f;
+      return left > 0.0f ? left : 0.0f;
     web_server:
       sorting_group_id: sg_regl
       sorting_weight: 89
@@ -820,6 +825,7 @@ binary_sensor:
     ivt_rego6xx_ctrl_id: rego
     ivt_rego6xx_ctrl_cmd: 0x02
     ivt_rego6xx_ctrl_addr: 0x01FE
+    id: kompressor_gar
     name: "Kompressor"
     web_server:
       sorting_group_id: sg_drift
@@ -1645,16 +1651,19 @@ button:
       sorting_group_id: sg_larm
       sorting_weight: 30
 
-  # Fast restart (the same as service menu 5.6): asks the pump to shorten the restart timer
-  # to 20 s. Writes 1 to system register 0x0075; the pump applies it on its next pass and clears
-  # the flag itself (found in the 3.06 firmware; on 3.04 the restart setting 0x0061 = 900 matches).
+  # Fast restart (like service menu 5.6): shortens the restart lock to 20 s.
+  # Moves timer 0x04:0x000A (time since compressor stop) forward to 3600 - 0x0061 + 20. The value
+  # is computed by the component from what the pump reported; the timer is only ever moved forward,
+  # so the lock is never made longer, and nothing is written when it already has 20 s or less left.
+  # Timer registers live in RAM: no flash write. The 3.06 menu 5.6 does the same with the same timer,
+  # but only while the pump has a demand; this works whether or not there is one.
   # It bypasses the compressor's protection against frequent starts once: use it by hand only,
-  # never from an automation. Every press is also a write to the pump's flash.
+  # never from an automation. ivt_rego6xx_ctrl_value is not used, the component computes it.
   - platform: ivt_rego6xx_ctrl
     ivt_rego6xx_ctrl_id: rego
-    ivt_rego6xx_ctrl_cmd: 0x03
-    ivt_rego6xx_ctrl_addr: 0x0075
-    ivt_rego6xx_ctrl_value: 0x000001
+    ivt_rego6xx_ctrl_cmd: 0x05
+    ivt_rego6xx_ctrl_addr: 0x000A
+    ivt_rego6xx_ctrl_value: 0x000000
     name: "Snabbåterstart (20 s)"
     icon: mdi:timer-refresh-outline
     # Only on /rego, under "Fjärrstyr panelen" (needs the login), unless fast_restart_internal is "false".
