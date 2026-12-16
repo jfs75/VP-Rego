@@ -353,8 +353,14 @@ private:
     /** Maximum number of numbers. */
     static const size_t MAX_NUMBERS                 = 40U;
 
-    /** System register that requests a fast restart (service menu 5.6). The pump clears it itself. */
-    static const uint16_t FAST_RESTART_ADDR         = 0x0075U;
+    /** Fast restart: timer register 0x04/0x05:0x000A, time since compressor stop (counts down from 3600 s). */
+    static const uint16_t FAST_RESTART_ADDR         = 0x000AU;
+
+    /** Seconds of lock left after a fast restart (service menu 5.6 says 20 s). */
+    static const uint16_t FAST_RESTART_LEFT_S       = 20U;
+
+    /** System register with the restart time (0x0061, normally 900 s). */
+    static const uint16_t RESTART_TIME_ADDR         = 0x0061U;
 
     /**
      * Duration in ms after the first time all kind of sensors are read.

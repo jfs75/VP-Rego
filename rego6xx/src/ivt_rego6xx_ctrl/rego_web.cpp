@@ -109,7 +109,7 @@ body.tools .main,body:not(.tools) .tool{display:none!important}body.tools{paddin
 <script>
 const TOOLS=location.pathname.indexOf('/verktyg')>=0;if(TOOLS)document.body.classList.add('tools');
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('button');if(!b)return;b.classList.add('ack');setTimeout(()=>b.classList.remove('ack'),800)},true);
-const N={0x20D:['Inne (GT5)','°C','temp'],0x20A:['Ute (GT2)','°C','temp'],0x209:['Radiatorretur (GT1)','°C','temp'],0x20B:['Varmvatten (GT3)','°C','temp'],
+const N={0x61:['Återstartstid','s','hide'],0x20D:['Inne (GT5)','°C','temp'],0x20A:['Ute (GT2)','°C','temp'],0x209:['Radiatorretur (GT1)','°C','temp'],0x20B:['Varmvatten (GT3)','°C','temp'],
 0x20F:['Värmebärare ut (GT8)','°C','temp'],0x210:['Värmebärare retur (GT9)','°C','temp'],0x211:['Brine in (GT10)','°C','temp'],0x212:['Brine ut (GT11)','°C','temp'],0x20E:['Hetgas (GT6)','°C','temp'],
 0x6E:['Radiatorretur börvärde (GT1)','°C','regl'],0x6F:['Radiatorretur startgräns (GT1 till)','°C','regl'],0x70:['Radiatorretur stoppgräns (GT1 från)','°C','regl'],
 0x2B:['Varmvatten börvärde (GT3)','°C','regl'],0x73:['Varmvatten startgräns (GT3 till)','°C','regl'],0x74:['Varmvatten stoppgräns (GT3 från)','°C','regl'],
@@ -117,7 +117,7 @@ const N={0x20D:['Inne (GT5)','°C','temp'],0x20A:['Ute (GT2)','°C','temp'],0x20
 
 
 0x48:['Drifttid VP värme','h','drt',0],0x4A:['Drifttid VP varmvatten','h','drt',0],0x4C:['Drifttid tillskott värme','h','drt',0],0x4E:['Drifttid tillskott varmvatten','h','drt',0]};
-const N4={0x00:['Tillskottstimer kvar','min','regl'],0x02:['Återstartstimer kvar','min','regl']};
+const N4={0x00:['Tillskottstimer kvar','min','regl'],0x02:['Återstartstimer kvar','min','regl'],0x0A:['Tid sedan stopp','s','hide']};
 const nm=(c,a)=>c===4?N4[a]:N[a];
 const ORDS=['2:20D','2:20A','2:209','2:20B','2:20F','2:210','2:211','2:212','2:20E','2:6E','2:6F','2:70','2:2B','2:73','2:74','2:6D','2:6C','4:0','4:2','2:42','2:48','2:4A','2:4C','2:4E'];
 const ordS=(c,a)=>{const i=ORDS.indexOf(c+':'+a.toString(16).toUpperCase());return i<0?ORDS.length:i};
@@ -154,8 +154,9 @@ const tile=(l,v,u,sub)=>'<div class="tile"><div class="l">'+l+'</div><div class=
 document.getElementById('tiles').innerHTML=tile('Inne',sv(0x20D),'°C',sv(0x21)!==null?'börvärde '+fmt(sv(0x21),'°C'):'')+tile('Ute',sv(0x20A),'°C')+tile('Radiatorretur',sv(0x209),'°C',sv(0x6E)!==null?'börvärde '+fmt(sv(0x6E),'°C'):'')+tile('Varmvatten',sv(0x20B),'°C');
 const chip=(t,on,bad)=>'<span class="chip'+(on?(bad?' bad':' on'):'')+'">'+t+'</span>';
 document.getElementById('chips').innerHTML=chip('Kompressor',bv(2,0x1FE))+chip('Tillsats 1',bv(2,0x1FF))+chip('Tillsats 2',bv(2,0x200))+chip('Varmvatten',bv(2,0x205))+chip('Larm',bv(2,0x206),true);
-const groups={temp:'',regl:'',inst:'',other:'',drt:''};
-for(const [c,a,v] of (D.s||[]).slice().sort((x,y)=>ordS(x[0],x[1])-ordS(y[0],y[1]))){const m=nm(c,a);const g=m?m[2]:'other';const name=m?m[0]:spec(c,a);const u=m?m[1]:'';
+const groups={temp:'',regl:'',inst:'',other:'',drt:'',hide:''};const sva=(c,a)=>{const e=(D.s||[]).find(x=>x[0]===c&&x[1]===a);return e?e[2]:null};
+for(let [c,a,v] of (D.s||[]).slice().sort((x,y)=>ordS(x[0],x[1])-ordS(y[0],y[1]))){const m=nm(c,a);const g=m?m[2]:'other';const name=m?m[0]:spec(c,a);const u=m?m[1]:'';
+if(c===4&&a===2){/* The real lock time: restart setting 0x0061 minus the time since the compressor stopped (timer 0x04:0x000A). */const T=sva(4,0x0A),S=sva(2,0x61);if(bv(2,0x1FE)){v=0}else if(v!==null&&v!==0){v=Math.max(0,v)}else if(T!==null&&S!==null){v=Math.max(0,T-(3600-S))/60}}
 groups[g]+='<tr><td>'+esc(name)+'</td><td class="r">'+fmt(v,u,m?m[3]:undefined)+'</td></tr>'}
 for(const g of ['temp','regl','inst','other'])document.getElementById(g).innerHTML=groups[g];
 document.getElementById('othercard').style.display=groups.other?'':'none';

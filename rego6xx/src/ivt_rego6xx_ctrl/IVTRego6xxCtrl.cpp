@@ -368,12 +368,66 @@ bool IVTRego6xxCtrl::processButtons()
                 uint16_t addr  = currentButton->getAddr();
                 uint32_t value = currentButton->getValue();
 
+                /* Fast restart: move the "time since compressor stop" timer forward so only
+                 * FAST_RESTART_LEFT_S of the restart lock remains, like service menu 5.6.
+                 * The value is computed from what the pump reported, and the timer is only
+                 * ever moved forward (the lock is never made longer). Volatile, no flash write. */
+                if ((Rego6xxCtrl::CMD_ID_WRITE_TIMER_REG == cmdId) && (FAST_RESTART_ADDR == addr))
+                {
+                    float timeLeftS = NAN; /* Timer 0x04:0x000A in seconds. */
+                    float restartS  = NAN; /* System register 0x0061 in seconds. */
+
+                    for (size_t sIdx = 0U; sIdx < m_sensorCount; ++sIdx)
+                    {
+                        IVTRego6xxSensor* s = m_sensors[sIdx];
+
+                        if ((Rego6xxCtrl::CMD_ID_READ_TIMER_REG == s->getCmdId()) && (FAST_RESTART_ADDR == s->getAddr()))
+                        {
+                            timeLeftS = s->state;
+                        }
+                        else if ((Rego6xxCtrl::CMD_ID_READ_SYSTEM_REG == s->getCmdId()) && (RESTART_TIME_ADDR == s->getAddr()))
+                        {
+                            restartS = s->state;
+                        }
+                    }
+
+                    if ((true == std::isnan(timeLeftS)) || (true == std::isnan(restartS)) ||
+                        (restartS < 60.0F) || (restartS > 3600.0F))
+                    {
+                        ESP_LOGW(WRITE_TAG, "Snabbåterstart: timer 0x04:0x000A eller 0x0061 är inte läst än, inget skrivet.");
+                        ++m_currentButtonIndex;
+                        continue;
+                    }
+
+                    /* The pump holds the timer at 3600 while the compressor runs: no lock to shorten. */
+                    if (timeLeftS >= 3599.5F)
+                    {
+                        ESP_LOGW(WRITE_TAG, "Snabbåterstart: kompressorn går (timer 3600), inget skrivet.");
+                        ++m_currentButtonIndex;
+                        continue;
+                    }
+
+                    const uint32_t target = 3600U - static_cast<uint32_t>(restartS + 0.5F) + FAST_RESTART_LEFT_S;
+
+                    if (timeLeftS <= static_cast<float>(target))
+                    {
+                        ESP_LOGW(WRITE_TAG, "Snabbåterstart: spärren har redan högst %u s kvar (timer %.0f), inget skrivet.",
+                                 FAST_RESTART_LEFT_S, timeLeftS);
+                        ++m_currentButtonIndex;
+                        continue;
+                    }
+
+                    value = target;
+                    ESP_LOGI(WRITE_TAG, "Snabbåterstart: timer 0x000A %.0f -> %" PRIu32 " (spärr %.0f s -> %u s).",
+                             timeLeftS, value, timeLeftS - (3600.0F - restartS), FAST_RESTART_LEFT_S);
+                }
+
                 ESP_LOGI(TAG, "Write button '%s' 0x%06" PRIX32 " with 0x%02X (cmd id) at 0x%04X ...", LOG_STR_ARG(currentButton->get_log_name()), value, cmdId, addr);
                 m_confirmRsp = m_ctrl.writeStd(cmdId, addr, value);
 
                 if (nullptr == m_confirmRsp)
                 {
-                    ESP_LOGE(TAG, "Failed to write button '%s' 0x%04" PRIX32 " with 0x%02X (cmd id) at 0x%04X!", LOG_STR_ARG(currentButton->get_log_name()), value, cmdId, addr);
+                    ESP_LOGE(WRITE_TAG, "Knapp '%s': kunde inte skicka 0x%02X:0x%04X = 0x%06" PRIX32 "!", LOG_STR_ARG(currentButton->get_log_name()), cmdId, addr, value);
                 }
                 else
                 {
@@ -394,19 +448,20 @@ bool IVTRego6xxCtrl::processButtons()
 
         if (true == m_confirmRsp->isTimeout())
         {
-            ESP_LOGW(TAG, "Write button '%s' response timeout.", LOG_STR_ARG(currentButton->get_log_name()));
+            ESP_LOGW(WRITE_TAG, "Knapp '%s': inget svar från pumpen.", LOG_STR_ARG(currentButton->get_log_name()));
         }
         else if (false == m_confirmRsp->isValid())
         {
-            ESP_LOGW(TAG, "Write button '%s' response invalid.", LOG_STR_ARG(currentButton->get_log_name()));
+            ESP_LOGW(WRITE_TAG, "Knapp '%s': ogiltigt svar från pumpen.", LOG_STR_ARG(currentButton->get_log_name()));
         }
         else if (Rego6xxCtrl::DEV_ADDR_HOST != m_confirmRsp->getDevAddr())
         {
-            ESP_LOGW(TAG, "Write button '%s' response has wrong destination.", LOG_STR_ARG(currentButton->get_log_name()));
+            ESP_LOGW(WRITE_TAG, "Knapp '%s': svaret hade fel mottagare.", LOG_STR_ARG(currentButton->get_log_name()));
         }
         else
         {
-            ESP_LOGI(TAG, "Write button '%s' successful.", LOG_STR_ARG(currentButton->get_log_name()));
+            ESP_LOGI(WRITE_TAG, "Knapp '%s': 0x%02X:0x%04X skriven, pumpen kvitterade.", LOG_STR_ARG(currentButton->get_log_name()),
+                     currentButton->getCmdId(), currentButton->getAddr());
         }
 
         m_ctrl.release();
@@ -2072,11 +2127,11 @@ void IVTRego6xxCtrl::webRequestFastRestart()
         {
             IVTRego6xxButton* button = m_buttons[idx];
 
-            if ((Rego6xxCtrl::CMD_ID_WRITE_SYSTEM_REG == button->getCmdId()) && (FAST_RESTART_ADDR == button->getAddr()))
+            if ((Rego6xxCtrl::CMD_ID_WRITE_TIMER_REG == button->getCmdId()) && (FAST_RESTART_ADDR == button->getAddr()))
             {
                 ESP_LOGI(WRITE_TAG, "Webbsidan begär snabbåterstart");
                 button->press();
-                setWebMessage("Snabbåterstart begärd. Återstartstimern bör visa cirka 20 s inom några sekunder.");
+                setWebMessage("Snabbåterstart begärd, se loggen (rego_skriv).");
                 return;
             }
         }
@@ -2254,14 +2309,23 @@ std::string IVTRego6xxCtrl::buildWebJson()
     /* Binary sensors: [cmd, addr, 0/1 or null] */
     json += "],\"b\":[";
 
+    bool firstBs = true;
+
     for (size_t idx = 0U; idx < m_binarySensorCount; ++idx)
     {
         IVTRego6xxBinarySensor* bsObj = m_binarySensors[idx];
 
-        if (0U < idx)
+        /* Hidden (internal) binary sensors are left off the web page too, for example output P1. */
+        if (true == bsObj->is_internal())
+        {
+            continue;
+        }
+
+        if (false == firstBs)
         {
             json += ",";
         }
+        firstBs = false;
 
         if (false == bsObj->has_state())
         {
