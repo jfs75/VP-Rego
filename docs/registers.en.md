@@ -102,7 +102,7 @@ Every value is read with 3×7-bit encoding and, unless noted, is the value × 10
 | 0x0070 | GT1 off | Temp |  | ✓ |
 | 0x0073 | GT3 on | Temp |  | ✓ |
 | 0x0074 | GT3 off | Temp |  | ✓ |
-| 0x0075 | Fast restart (menu 5.6): write 1 to shorten the restart lock to 20 s; the pump clears it itself (from firmware 3.06, not tested) | Number | 0/1 |  |
+| 0x0075 | Fast restart (menu 5.6): a flag that shortens the restart lock in 3.06, but only while the pump has a demand. On 3.04 the write was acknowledged with no visible effect. VP-Rego does not use it | Number | 0/1 |  |
 | 0x0077 | Remote control heating | Temp | 10–20 |  |
 | 0x0083 | Max heat carrier delta | Temp | 0–30 |  |
 
@@ -112,7 +112,7 @@ Every value is read with 3×7-bit encoding and, unless noted, is the value × 10
 | --- | --- | --- | --- |
 | 0x0000 | Add-heat timer, time left before add-heat may start (menu 6.2) | s, counts down from the setting 0x0052 | ✓ |
 | 0x0002 | Restart timer, time left before the compressor may start. Only filled in while the pump has a demand, otherwise 0 even though the lock is running. Writes are acknowledged but ignored; service menu 5.6 shortens the lock to 20 s | s | ✓ |
-| 0x000A | Time since compressor stop: set to 3600 at a stop and at power-on, counts down 1 per second. Lock left = 0x0061 − (3600 − 0x000A) | s | ✓ |
+| 0x000A | Time since compressor stop: held at 3600 while the compressor runs (and set to 3600 at power-on), then counts down 1 per second after a stop. Lock left = 0x0061 − (3600 − 0x000A) | s | ✓ |
 | 0x000F | Extra hot water left, when started from the panel. Writing here starts extra hot water | min, counts down about 1 per minute | ✓ |
 
 ## Alarm codes (BA91)

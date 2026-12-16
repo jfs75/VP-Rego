@@ -135,8 +135,8 @@ The panel on /rego controls the pump as if you pressed its keys. Controlling the
 After the compressor stops, the pump waits 15 minutes (the restart timer) before the compressor may start again. **Snabbåterstart (20 s)** does the same as service menu 5.6 and shortens the wait to 20 seconds.
 
 - It is on /rego under **Fjärrstyr panelen** and needs the login.
-- It bypasses the compressor's protection against frequent starts once. Use it only when needed, for example when testing or servicing, never from an automation. Every press is also a write to the pump's flash memory.
-- Technically it writes 1 to system register 0x0075, and the pump clears it itself. The restart time (900 s) is the setting in 0x0061. It must never be changed.
+- It bypasses the compressor's protection against frequent starts once. Use it only when needed, for example when testing or servicing, never from an automation.
+- Technically it moves timer 0x04:0x000A (time since compressor stop) forward so that 20 s of the lock remains. The value is computed from what the pump reported, the timer is only moved forward, and nothing is written when the lock already has 20 s or less left. The timer is in RAM, so there is no flash write. The restart time (900 s) is the setting in 0x0061. It must never be changed.
 
 **If you want the button in Home Assistant too:** add `fast_restart_internal: "false"` under `substitutions:` in your own YAML file (or change the value at the top of `vp-rego.yaml`) and install again. It then shows under Configuration on the device and on the ESPHome page. Keep in mind that it is then no longer protected by the /rego login but by Home Assistant's own access control.
 

@@ -102,7 +102,7 @@ Alla värden läses med 3×7-bitarskodning och är, om inget annat står, värde
 | 0x0070 | GT1 från | Temp |  | ✓ |
 | 0x0073 | GT3 till | Temp |  | ✓ |
 | 0x0074 | GT3 från | Temp |  | ✓ |
-| 0x0075 | Snabbåterstart (meny 5.6): skriv 1 så kortas återstartsspärren till 20 s; pumpen nollställer själv (enligt firmware 3.06, ej testat) | Number | 0/1 |  |
+| 0x0075 | Snabbåterstart (meny 5.6): flagga som i 3.06 kortar återstartsspärren, men bara när pumpen har ett behov. På 3.04 kvitterades skrivningen utan synlig effekt. VP-Rego använder den inte | Number | 0/1 |  |
 | 0x0077 | Fjärrstyrning värme | Temp | 10–20 |  |
 | 0x0083 | Max värmebärardelta | Temp | 0–30 |  |
 
@@ -112,7 +112,7 @@ Alla värden läses med 3×7-bitarskodning och är, om inget annat står, värde
 | --- | --- | --- | --- |
 | 0x0000 | Tillskottstimer, tid kvar innan tillsatsen får starta (meny 6.2) | s, räknar ner från inställningen 0x0052 | ✓ |
 | 0x0002 | Återstartstimer, tid kvar innan kompressorn får starta. Fylls bara i när pumpen har ett behov, annars 0 även om spärren löper. Skrivning hit kvitteras men ignoreras; service-meny 5.6 kortar spärren till 20 s | s | ✓ |
-| 0x000A | Tid sedan kompressorstopp: sätts till 3600 vid stopp och strömpåslag och räknar ned 1 per sekund. Återstående spärr = 0x0061 − (3600 − 0x000A) | s | ✓ |
+| 0x000A | Tid sedan kompressorstopp: hålls på 3600 medan kompressorn går (och sätts till 3600 vid strömpåslag), räknar sedan ned 1 per sekund efter stopp. Återstående spärr = 0x0061 − (3600 − 0x000A) | s | ✓ |
 | 0x000F | Extra varmvatten kvar, när det startats från panelen. Skrivning hit startar extra varmvatten | min, räknar ner ca 1 per minut | ✓ |
 
 ## Larmkoder (BA91)

@@ -135,8 +135,8 @@ Panelen på /rego styr pumpen som om du tryckte på knapparna. För att fjärrst
 Efter ett kompressorstopp väntar pumpen 15 minuter (återstartstimern) innan kompressorn får starta igen. **Snabbåterstart (20 s)** gör samma sak som servicemeny 5.6 och kortar väntan till 20 sekunder.
 
 - Den finns på /rego under **Fjärrstyr panelen** och kräver inloggningen.
-- Den förbigår kompressorns skydd mot täta starter en gång. Använd den bara vid behov, till exempel vid test eller service, aldrig från en automation. Varje tryck är också en skrivning till pumpens flashminne.
-- Tekniskt skriver den 1 till systemregister 0x0075, och pumpen nollställer det själv. Återstartstiden (900 s) är inställningen i 0x0061. Den ska aldrig ändras.
+- Den förbigår kompressorns skydd mot täta starter en gång. Använd den bara vid behov, till exempel vid test eller service, aldrig från en automation.
+- Tekniskt flyttar den fram timern 0x04:0x000A (tid sedan kompressorstopp) så att 20 s av spärren återstår. Värdet räknas fram ur det pumpen rapporterat, timern flyttas bara framåt och ingenting skrivs om spärren redan har 20 s eller mindre kvar. Timern ligger i RAM, så det blir ingen flashskrivning. Återstartstiden (900 s) är inställningen i 0x0061. Den ska aldrig ändras.
 
 **Vill du ha knappen i Home Assistant också:** lägg till `fast_restart_internal: "false"` under `substitutions:` i din egen YAML-fil (eller ändra värdet överst i `vp-rego.yaml`) och installera igen. Den syns då under Konfiguration på enheten och på ESPHome-sidan. Tänk på att den då inte längre skyddas av /rego-inloggningen, utan av Home Assistants egen behörighet.
 
