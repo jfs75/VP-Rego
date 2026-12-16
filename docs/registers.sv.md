@@ -11,17 +11,19 @@ Alla värden läses med 3×7-bitarskodning och är, om inget annat står, värde
 | 0x02 | 0x0209 | GT1 radiatorretur | Temp | ✓ |
 | 0x02 | 0x020A | GT2 ute | Temp | ✓ |
 | 0x02 | 0x020B | GT3 varmvatten | Temp | ✓ |
+| 0x02 | 0x020C | GT4 framledning efter shunt. Finns bara med shuntgrupp (till exempel golvvärme eller extern värmekälla); utan givare visas ett orimligt fast värde. Ej testat | Temp |  |
 | 0x02 | 0x020D | GT5 rum | Temp | ✓ |
 | 0x02 | 0x020E | GT6 hetgas | Temp | ✓ |
 | 0x02 | 0x020F | GT8 värmebärare ut | Temp | ✓ |
 | 0x02 | 0x0210 | GT9 värmebärare retur | Temp | ✓ |
 | 0x02 | 0x0211 | GT10 brine in | Temp | ✓ |
 | 0x02 | 0x0212 | GT11 brine ut | Temp | ✓ |
+| 0x02 | 0x0213 | Extern varmvattengivare. Finns på pumpar med separat varmvattenberedare i stället för inbyggd; utan givare visas ett orimligt fast värde. Ej testat | Temp |  |
 | 0x02 | 0x01FD | Brinepump | Status | ✓ |
 | 0x02 | 0x01FE | Kompressor | Status | ✓ |
 | 0x02 | 0x01FF | Tillsats steg 1 | Status | ✓ |
 | 0x02 | 0x0200 | Tillsats steg 2 | Status | ✓ |
-| 0x02 | 0x0203 | Radiatorpump | Status | ✓ |
+| 0x02 | 0x0203 | Radiatorpump, utgång P1 (extra extern pump). Slås på vid värmedrift även om ingen pump är inkopplad; dold i VP-Rego som standard | Status | ✓ |
 | 0x02 | 0x0204 | Värmebärarpump | Status | ✓ |
 | 0x02 | 0x0205 | Växelventil varmvatten | Status | ✓ |
 | 0x02 | 0x0206 | Larm | Status | ✓ |
@@ -69,13 +71,17 @@ Alla värden läses med 3×7-bitarskodning och är, om inget annat står, värde
 | 0x002E | VV-spets stopp | Temp | 50–70 |  |
 | 0x0032 | Värmepump +/− | Temp | −20–20 |  |
 | 0x003B | Elpatron tillåten | Number | 1 = tillåten, 0 = av | ✓ |
-| 0x003C | Extern styrning läge (0–4) | Number | 0–4 |  |
+| 0x003C | Extern styrning läge, meny 5.7: vad som stoppas när EXT-ingången kortsluts. 0 = ingen påverkan (fabriksvärde), 1 = värmepump, tillskott och varmvatten stoppas, 2 = tillskott och varmvatten stoppas, 3 = tillskott stoppas (belastningsvakt), 4 = varmvatten stoppas. Lägena enligt installationshandboken för Greenline HT Plus, och de stämmer med pumpens meny 5.7. Att registret följer menyn är ej kontrollerat | Number | 0–4 |  |
 | 0x0042 | Ramptid öppna, tillsats 0→100 % (meny 8.3.4), sekunder | Number |  | ✓ |
 | 0x0043 | Ramptid stäng, tillsats 100→0 % (meny 8.3.5), sekunder | Number |  | ✓ |
 | 0x0048 | Drifttid värmepump, värme | Timmar, utan tecken | 0–65535 | ✓ |
+| 0x0049 | Drifttid värmepump, värme: tiondelar till 0x0048. Räknar upp var 6:e minut i värmedrift; vid 9 → 0 ökar 0x0048 med 1 h | 0,1 h | 0–9 | ✓ |
 | 0x004A | Drifttid värmepump, varmvatten | Timmar, utan tecken | 0–65535 | ✓ |
+| 0x004B | Troligen drifttid värmepump, varmvatten: tiondelar till 0x004A (samma mönster som 0x0049, ej kontrollerat) | 0,1 h | 0–9 |  |
 | 0x004C | Drifttid tillskott, värme | Timmar, utan tecken | 0–65535 | ✓ |
+| 0x004D | Troligen drifttid tillskott, värme: tiondelar till 0x004C (samma mönster som 0x0049, ej kontrollerat) | 0,1 h | 0–9 |  |
 | 0x004E | Drifttid tillskott, varmvatten | Timmar, utan tecken | 0–65535 | ✓ |
+| 0x004F | Troligen drifttid tillskott, varmvatten: tiondelar till 0x004E (samma mönster som 0x0049, ej kontrollerat) | 0,1 h | 0–9 |  |
 | 0x0052 | Tillskottstimer, inställning i sekunder (meny 8.1) | Number |  | ✓ |
 | 0x0053 | Blockerat tillskott | Temp | −10–20 | ✓ |
 | 0x0058 | Tillsats ur vid GT9 | Temp | 30–60 |  |
@@ -85,6 +91,9 @@ Alla värden läses med 3×7-bitarskodning och är, om inget annat står, värde
 | 0x005C | Köldbärare in min | Temp | −10–35 |  |
 | 0x005D | Köldbärare ut min | Temp | −10–35 |  |
 | 0x005E | Kompressor max | Temp | 100–140 |  |
+| 0x0060 | Okänd tidsinställning, fabriksvärde 3600 s (läst på pumpen, betydelse ej klarlagd) | s |  |  |
+| 0x0061 | Återstartstid: hur länge kompressorn spärras efter stopp eller strömpåslag. Fabriksvärde 900 s. Kompressorns skydd mot täta starter, ändra inte | s |  | ✓ |
+| 0x0062 | Okänd tidsinställning, fabriksvärde 300 s (läst på pumpen, används av återstartslogiken i 3.06, betydelse ej klarlagd) | s |  |  |
 | 0x006B | Inkopplad elpatroneffekt | Number |  |  |
 | 0x006C | Eleffekt i drift, % (meny 8.5). Begärd nivå som rampar enligt 0x0042; med anslutningseffekt 2/3 kopplas steg 1 in vid 50 % | Number |  | ✓ |
 | 0x006D | Börvärde framledning | Temp |  | ✓ |
@@ -93,6 +102,7 @@ Alla värden läses med 3×7-bitarskodning och är, om inget annat står, värde
 | 0x0070 | GT1 från | Temp |  | ✓ |
 | 0x0073 | GT3 till | Temp |  | ✓ |
 | 0x0074 | GT3 från | Temp |  | ✓ |
+| 0x0075 | Snabbåterstart (meny 5.6): skriv 1 så kortas återstartsspärren till 20 s; pumpen nollställer själv (enligt firmware 3.06, ej testat) | Number | 0/1 |  |
 | 0x0077 | Fjärrstyrning värme | Temp | 10–20 |  |
 | 0x0083 | Max värmebärardelta | Temp | 0–30 |  |
 
@@ -101,7 +111,8 @@ Alla värden läses med 3×7-bitarskodning och är, om inget annat står, värde
 | Register (0x04) | Namn | Enhet | ✓ |
 | --- | --- | --- | --- |
 | 0x0000 | Tillskottstimer, tid kvar innan tillsatsen får starta (meny 6.2) | s, räknar ner från inställningen 0x0052 | ✓ |
-| 0x0002 | Återstartstimer, tid kvar innan kompressorn får starta. Laddas med 900 s när kompressorn stannar. Skrivning hit kvitteras men ignoreras; service-meny 5.6 kortar den till 20 s | s | ✓ |
+| 0x0002 | Återstartstimer, tid kvar innan kompressorn får starta. Fylls bara i när pumpen har ett behov, annars 0 även om spärren löper. Skrivning hit kvitteras men ignoreras; service-meny 5.6 kortar spärren till 20 s | s | ✓ |
+| 0x000A | Tid sedan kompressorstopp: sätts till 3600 vid stopp och strömpåslag och räknar ned 1 per sekund. Återstående spärr = 0x0061 − (3600 − 0x000A) | s | ✓ |
 | 0x000F | Extra varmvatten kvar, när det startats från panelen. Skrivning hit startar extra varmvatten | min, räknar ner ca 1 per minut | ✓ |
 
 ## Larmkoder (BA91)

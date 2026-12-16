@@ -11,17 +11,19 @@ Every value is read with 3×7-bit encoding and, unless noted, is the value × 10
 | 0x02 | 0x0209 | GT1 radiator return | Temp | ✓ |
 | 0x02 | 0x020A | GT2 outdoor | Temp | ✓ |
 | 0x02 | 0x020B | GT3 hot water | Temp | ✓ |
+| 0x02 | 0x020C | GT4 flow after the shunt. Only with a shunt group (for example underfloor heating or an external heat source); without a sensor it shows an unreasonable fixed value. Not tested | Temp |  |
 | 0x02 | 0x020D | GT5 room | Temp | ✓ |
 | 0x02 | 0x020E | GT6 hot gas | Temp | ✓ |
 | 0x02 | 0x020F | GT8 heat carrier out | Temp | ✓ |
 | 0x02 | 0x0210 | GT9 heat carrier return | Temp | ✓ |
 | 0x02 | 0x0211 | GT10 brine in | Temp | ✓ |
 | 0x02 | 0x0212 | GT11 brine out | Temp | ✓ |
+| 0x02 | 0x0213 | External hot water sensor. On pumps with a separate hot water tank instead of a built-in one; without a sensor it shows an unreasonable fixed value. Not tested | Temp |  |
 | 0x02 | 0x01FD | Brine pump | Status | ✓ |
 | 0x02 | 0x01FE | Compressor | Status | ✓ |
 | 0x02 | 0x01FF | Add-heat step 1 | Status | ✓ |
 | 0x02 | 0x0200 | Add-heat step 2 | Status | ✓ |
-| 0x02 | 0x0203 | Radiator pump | Status | ✓ |
+| 0x02 | 0x0203 | Radiator pump, output P1 (extra external pump). Switched on in heating even with no pump connected; hidden in VP-Rego by default | Status | ✓ |
 | 0x02 | 0x0204 | Heat carrier pump | Status | ✓ |
 | 0x02 | 0x0205 | Diverter valve hot water | Status | ✓ |
 | 0x02 | 0x0206 | Alarm | Status | ✓ |
@@ -69,13 +71,17 @@ Every value is read with 3×7-bit encoding and, unless noted, is the value × 10
 | 0x002E | Hot water peak stop | Temp | 50–70 |  |
 | 0x0032 | Heat pump +/− | Temp | −20–20 |  |
 | 0x003B | Electric heater allowed | Number | 1 = allowed, 0 = off | ✓ |
-| 0x003C | External control mode (0–4) | Number | 0–4 |  |
+| 0x003C | External control mode, menu 5.7: what stops when the EXT input is short-circuited. 0 = no effect (factory setting), 1 = heat pump, add-heat and hot water stop, 2 = add-heat and hot water stop, 3 = add-heat stops (load monitor), 4 = hot water stops. Modes from the Greenline HT Plus installation manual; they match the pump's menu 5.7. That the register follows the menu is not checked | Number | 0–4 |  |
 | 0x0042 | Ramp time open, add-heat 0→100 % (menu 8.3.4), seconds | Number |  | ✓ |
 | 0x0043 | Ramp time close, add-heat 100→0 % (menu 8.3.5), seconds | Number |  | ✓ |
 | 0x0048 | Running hours heat pump, heating | Hours, unsigned | 0–65535 | ✓ |
+| 0x0049 | Running hours heat pump, heating: tenths for 0x0048. Counts up every 6 minutes in heating; at 9 → 0, 0x0048 increases by 1 h | 0.1 h | 0–9 | ✓ |
 | 0x004A | Running hours heat pump, hot water | Hours, unsigned | 0–65535 | ✓ |
+| 0x004B | Probably running hours heat pump, hot water: tenths for 0x004A (same pattern as 0x0049, not checked) | 0.1 h | 0–9 |  |
 | 0x004C | Running hours add-heat, heating | Hours, unsigned | 0–65535 | ✓ |
+| 0x004D | Probably running hours add-heat, heating: tenths for 0x004C (same pattern as 0x0049, not checked) | 0.1 h | 0–9 |  |
 | 0x004E | Running hours add-heat, hot water | Hours, unsigned | 0–65535 | ✓ |
+| 0x004F | Probably running hours add-heat, hot water: tenths for 0x004E (same pattern as 0x0049, not checked) | 0.1 h | 0–9 |  |
 | 0x0052 | Add-heat timer, setting in seconds (menu 8.1) | Number |  | ✓ |
 | 0x0053 | Add-heat block temperature | Temp | −10–20 | ✓ |
 | 0x0058 | Add-heat off at GT9 | Temp | 30–60 |  |
@@ -85,6 +91,9 @@ Every value is read with 3×7-bit encoding and, unless noted, is the value × 10
 | 0x005C | Brine in min | Temp | −10–35 |  |
 | 0x005D | Brine out min | Temp | −10–35 |  |
 | 0x005E | Compressor max | Temp | 100–140 |  |
+| 0x0060 | Unknown time setting, factory value 3600 s (read on the pump, meaning unclear) | s |  |  |
+| 0x0061 | Restart time: how long the compressor is locked after a stop or power-on. Factory value 900 s. The compressor's protection against frequent starts, do not change | s |  | ✓ |
+| 0x0062 | Unknown time setting, factory value 300 s (read on the pump, used by the restart logic in 3.06, meaning unclear) | s |  |  |
 | 0x006B | Connected electric heater power | Number |  |  |
 | 0x006C | Electric power in use, % (menu 8.5). Requested level that ramps per 0x0042; with connected power 2/3, step 1 switches on at 50 % | Number |  | ✓ |
 | 0x006D | Flow setpoint | Temp |  | ✓ |
@@ -93,6 +102,7 @@ Every value is read with 3×7-bit encoding and, unless noted, is the value × 10
 | 0x0070 | GT1 off | Temp |  | ✓ |
 | 0x0073 | GT3 on | Temp |  | ✓ |
 | 0x0074 | GT3 off | Temp |  | ✓ |
+| 0x0075 | Fast restart (menu 5.6): write 1 to shorten the restart lock to 20 s; the pump clears it itself (from firmware 3.06, not tested) | Number | 0/1 |  |
 | 0x0077 | Remote control heating | Temp | 10–20 |  |
 | 0x0083 | Max heat carrier delta | Temp | 0–30 |  |
 
@@ -101,7 +111,8 @@ Every value is read with 3×7-bit encoding and, unless noted, is the value × 10
 | Register (0x04) | Name | Unit | ✓ |
 | --- | --- | --- | --- |
 | 0x0000 | Add-heat timer, time left before add-heat may start (menu 6.2) | s, counts down from the setting 0x0052 | ✓ |
-| 0x0002 | Restart timer, time left before the compressor may start. Reloaded with 900 s when the compressor stops. Writes are acknowledged but ignored; service menu 5.6 shortens it to 20 s | s | ✓ |
+| 0x0002 | Restart timer, time left before the compressor may start. Only filled in while the pump has a demand, otherwise 0 even though the lock is running. Writes are acknowledged but ignored; service menu 5.6 shortens the lock to 20 s | s | ✓ |
+| 0x000A | Time since compressor stop: set to 3600 at a stop and at power-on, counts down 1 per second. Lock left = 0x0061 − (3600 − 0x000A) | s | ✓ |
 | 0x000F | Extra hot water left, when started from the panel. Writing here starts extra hot water | min, counts down about 1 per minute | ✓ |
 
 ## Alarm codes (BA91)

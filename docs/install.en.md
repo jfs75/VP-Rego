@@ -61,6 +61,7 @@ At the top of the file under `substitutions:`:
 Further down:
 
 - `time:` uses the time zone `Europe/Stockholm` and Swedish NTP servers. Change them if you live elsewhere. The time is used to keep the pump's clock right.
+- `p1_pump_internal: "true"` hides **Radiatorpump** (output P1, an extra external pump most people do not have). The controller switches the output on in heating even with no pump connected. If you have a pump on P1, set `"false"`.
 - The pins are under `uart:`. Only change them if you wired other pins than GPIO32/33.
 
 ## 5. First install (over USB)
@@ -127,7 +128,17 @@ The entities have Swedish names. You can rename them in Home Assistant.
 | `http://vp-rego.local/rego` | The heat pump's own page: overview, display and panel, alarms, temperatures, outputs and settings. Open without login. The start page sends you here. |
 | `http://vp-rego.local/?esphome=1` | The ESPHome page with logs and **Registerverktyg** (custom registers, register scanner, search in the pump's memory). Needs the login. |
 
-The panel on /rego controls the pump as if you pressed its keys. Access levels above KUND1 (KUND2, Service and Factory) need the login. The factory level only works while the display shows the version screen.
+The panel on /rego controls the pump as if you pressed its keys. Controlling the panel remotely (keys, knob and access level) needs the login. It is asked for when you tick Fjärrstyr panelen. The factory level only works while the display shows the version screen.
+
+### Fast restart
+
+After the compressor stops, the pump waits 15 minutes (the restart timer) before the compressor may start again. **Snabbåterstart (20 s)** does the same as service menu 5.6 and shortens the wait to 20 seconds.
+
+- It is on /rego under **Fjärrstyr panelen** and needs the login.
+- It bypasses the compressor's protection against frequent starts once. Use it only when needed, for example when testing or servicing, never from an automation. Every press is also a write to the pump's flash memory.
+- Technically it writes 1 to system register 0x0075, and the pump clears it itself. The restart time (900 s) is the setting in 0x0061. It must never be changed.
+
+**If you want the button in Home Assistant too:** add `fast_restart_internal: "false"` under `substitutions:` in your own YAML file (or change the value at the top of `vp-rego.yaml`) and install again. It then shows under Configuration on the device and on the ESPHome page. Keep in mind that it is then no longer protected by the /rego login but by Home Assistant's own access control.
 
 ## 11. Updating
 

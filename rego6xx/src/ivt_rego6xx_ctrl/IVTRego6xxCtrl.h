@@ -296,6 +296,12 @@ public:
     void webRequestKey(const std::string& key);
 
     /**
+     * Web: fast restart, the same as service menu 5.6 (shortens the restart timer to 20 s).
+     * Presses the button entity that writes 0x03:0x0075 = 1. Deferred to the main loop.
+     */
+    void webRequestFastRestart();
+
+    /**
      * Time source for the clock sync: fills local time, returns false if no valid time.
      */
     using TimeSource = std::function<bool(std::tm&)>;
@@ -346,6 +352,9 @@ private:
 
     /** Maximum number of numbers. */
     static const size_t MAX_NUMBERS                 = 40U;
+
+    /** System register that requests a fast restart (service menu 5.6). The pump clears it itself. */
+    static const uint16_t FAST_RESTART_ADDR         = 0x0075U;
 
     /**
      * Duration in ms after the first time all kind of sensors are read.

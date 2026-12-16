@@ -74,7 +74,7 @@ body.tools .main,body:not(.tools) .tool{display:none!important}body.tools{paddin
 <div class="leds" id="leds"></div>
 <label class="rlock"><input type="checkbox" id="unlock" onchange="lockRemote()"> Fjärrstyr panelen</label>
 <div class="row" id="accrow" style="display:none"><span class="mut">Behörighet:</span><button class="s" onclick="key('access_k1')">KUND1</button><button class="s" onclick="key('access_k2')">KUND2</button><button class="s" onclick="key('access_service')" title="Servicenivå. Gäller i ca 30 min eller tills du trycker KUND1.">Service</button><button class="s" id="afab" style="display:none" onclick="if(confirm('Fabriksnivå ger åtkomst till alla tillverkarinställningar. Fel ändring där kan störa pumpens drift. Fortsätta?'))key('access_factory')" title="Fabriksnivå. Gäller i ca 30 min eller tills du trycker KUND1.">Fabrik</button></div>
-<div class="mut" id="rhelp" style="display:none">Klicka på knapparna och ratten i bilden, de trycker på pumpens panel på riktigt. Ett klick = ett tryck. KUND2, Service och Fabrik gäller i cirka 30 minuter eller tills du trycker KUND1 (nivån syns uppe till höger på displayen). Fabrik visas bara när displayen visar versionsnumret, eftersom pumpen bara tar emot den nivån där. Strömknappen går inte att nå härifrån.</div></div>
+<div class="row" id="rsrow" style="display:none"><span class="mut">Service:</span><button class="s" onclick="fastRestart()" title="Samma som servicemeny 5.6: kortar återstartstimern till 20 s.">Snabbåterstart (20 s)</button></div> <div class="mut" id="rhelp" style="display:none">Klicka på knapparna och ratten i bilden, de trycker på pumpens panel på riktigt. Ett klick = ett tryck. KUND2, Service och Fabrik gäller i cirka 30 minuter eller tills du trycker KUND1 (nivån syns uppe till höger på displayen). Fabrik visas bara när displayen visar versionsnumret, eftersom pumpen bara tar emot den nivån där. Strömknappen går inte att nå härifrån.</div></div>
 <div class="card main"><h2>Larm</h2><table><tr><td>Senaste</td><td id="le"></td></tr><tr><td>Historik</td><td id="eh"></td></tr></table>
 <div class="row"><button onclick="hist()">Läs larmhistorik</button></div></div>
 <div class="card main"><h2>Temperaturer</h2><table id="temp"></table></div>
@@ -192,7 +192,7 @@ if(f===null||t===null){setMsg('Ogiltig adress i skannern');return}
 if(t<f){setMsg('Till-adressen ('+hex(t,4)+') är lägre än från-adressen ('+hex(f,4)+'). Rätta området.');return}
 if(t-f+1>256){t=f+255;te.value=hex(t,4);setMsg('Högst 256 register per skanning, området kortades till '+hex(f,4)+'–'+hex(t,4)+'. Skanna resten i nästa körning.')}
 await get('/rego/scan?cmd='+c+'&from='+hex(f,4)+'&to='+hex(t,4));setTimeout(refresh,400)}
-const SKDEF=['Vänster','Mitten','Höger'];let lastRow='';function softLabels(r){lastRow=r;const parts=['','',''];const re=/\S+(?: \S+)*/g;let m;while((m=re.exec(r))!==null){const c=m.index+m[0].length/2;const i=c<7?0:(c<13?1:2);parts[i]=parts[i]?parts[i]+' '+m[0]:m[0]}const any=parts.some(x=>x);for(let i=0;i<3;i++){const b=document.getElementById('sk'+i);const blank=any&&!parts[i];b.classList.toggle('blank',blank);b.setAttribute('aria-label',parts[i]||SKDEF[i]);b.title=(parts[i]?parts[i]+' – ':'')+SKDEF[i].toLowerCase()+' knapp'+(blank?' (ingen funktion just nu)':'')}}function lockRemote(){const on=document.getElementById('unlock').checked;for(const id of ['wl','wr','sk0','sk1','sk2'])document.getElementById(id).disabled=!on;document.getElementById('accrow').style.display=on?'':'none';document.getElementById('rhelp').style.display=on?'':'none'}for(const i of [0,1,2]){const b=document.getElementById('sk'+i);b.addEventListener('click',()=>{if(!b.disabled)key(b.dataset.k)})}(()=>{const kn=document.querySelector('.knob');let last=0;kn.addEventListener('wheel',e=>{if(!document.getElementById('unlock').checked)return;e.preventDefault();const n=Date.now();if(n-last<250)return;last=n;key(e.deltaY>0?'wheel_right':'wheel_left')},{passive:false})})();async function key(k){if(D&&D.comm===false){setMsg('Ingen kontakt med pumpen');return}await get('/rego/key?k='+k);for(const ms of [700,1800,3000])setTimeout(refresh,ms)}
+const SKDEF=['Vänster','Mitten','Höger'];let lastRow='';function softLabels(r){lastRow=r;const parts=['','',''];const re=/\S+(?: \S+)*/g;let m;while((m=re.exec(r))!==null){const c=m.index+m[0].length/2;const i=c<7?0:(c<13?1:2);parts[i]=parts[i]?parts[i]+' '+m[0]:m[0]}const any=parts.some(x=>x);for(let i=0;i<3;i++){const b=document.getElementById('sk'+i);const blank=any&&!parts[i];b.classList.toggle('blank',blank);b.setAttribute('aria-label',parts[i]||SKDEF[i]);b.title=(parts[i]?parts[i]+' – ':'')+SKDEF[i].toLowerCase()+' knapp'+(blank?' (ingen funktion just nu)':'')}}async function lockRemote(){const cb=document.getElementById('unlock');if(cb.checked){const r=await get('/rego/auth');if(!r){cb.checked=false;setMsg('Inloggning krävs för att styra panelen')}}const on=cb.checked;for(const id of ['wl','wr','sk0','sk1','sk2'])document.getElementById(id).disabled=!on;document.getElementById('accrow').style.display=on?'':'none';document.getElementById('rsrow').style.display=on?'':'none';document.getElementById('rhelp').style.display=on?'':'none'}for(const i of [0,1,2]){const b=document.getElementById('sk'+i);b.addEventListener('click',()=>{if(!b.disabled)key(b.dataset.k)})}(()=>{const kn=document.querySelector('.knob');let last=0;kn.addEventListener('wheel',e=>{if(!document.getElementById('unlock').checked)return;e.preventDefault();const n=Date.now();if(n-last<250)return;last=n;key(e.deltaY>0?'wheel_right':'wheel_left')},{passive:false})})();async function fastRestart(){if(D&&D.comm===false){setMsg('Ingen kontakt med pumpen');return}if(!confirm('Snabbåterstart kortar återstartstimern till 20 s och förbigår en gång kompressorns skydd mot täta starter. Använd den bara vid behov. Fortsätta?'))return;await get('/rego/restart');for(const ms of [1500,4000,8000])setTimeout(refresh,ms)}async function key(k){if(D&&D.comm===false){setMsg('Ingen kontakt med pumpen');return}await get('/rego/key?k='+k);for(const ms of [700,1800,3000])setTimeout(refresh,ms)}
 async function baseline(){await get('/rego/baseline');BL=null;BLC=Date.now();setMsg('Utgångsläget rensat '+hm(BLC)+'. Nästa skanning sparas som nytt utgångsläge.');setTimeout(refresh,400)}
 async function hist(){setMsg('Läser larmhistorik…');await get('/rego/history');setTimeout(refresh,3000)}
 const EDIT=[
@@ -282,7 +282,7 @@ void RegoWebHandler::handleRequest(AsyncWebServerRequest* request)
         return;
     }
 
-    /* /rego is served without the web server login (only the access level needs it, see /rego/key).
+    /* /rego is served without the web server login; panel control needs it (see /rego/key and /rego/auth).
      * Every request that does something carries the header X-Rego, which the page adds to its
      * fetch() calls. Another web site cannot add it without the browser asking first (CORS),
      * so a link or an image elsewhere cannot make the pump do anything. */
@@ -380,18 +380,37 @@ void RegoWebHandler::handleRequest(AsyncWebServerRequest* request)
     }
     else if ("/rego/key" == url)
     {
-        std::string key = request->arg("k").c_str();
-
-        /* Raising the access level above KUND1 needs the web server login. */
-        bool raises = ("access_k2" == key) || ("access_service" == key) || ("access_factory" == key);
-
-        if ((true == raises) && (nullptr != s_user) && (false == request->authenticate(s_user, s_pass)))
+        /* Every panel action (keys, knob, access level) needs the web server login. */
+        if ((nullptr != s_user) && (false == request->authenticate(s_user, s_pass)))
         {
             request->requestAuthentication();
             return;
         }
 
         m_ctrl->webRequestKey(request->arg("k"));
+        request->send(200, "application/json", ok);
+    }
+    else if ("/rego/restart" == url)
+    {
+        /* Fast restart is panel control too: it needs the login. */
+        if ((nullptr != s_user) && (false == request->authenticate(s_user, s_pass)))
+        {
+            request->requestAuthentication();
+            return;
+        }
+
+        m_ctrl->webRequestFastRestart();
+        request->send(200, "application/json", ok);
+    }
+    else if ("/rego/auth" == url)
+    {
+        /* Asked when the panel is unlocked on the page, so the login comes up right away. */
+        if ((nullptr != s_user) && (false == request->authenticate(s_user, s_pass)))
+        {
+            request->requestAuthentication();
+            return;
+        }
+
         request->send(200, "application/json", ok);
     }
     else if ("/rego/history" == url)

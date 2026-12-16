@@ -10,6 +10,7 @@
 #   Summer disconnect (0x0024, menu 1.14, 0..30 °C), Add-heat timer (0x0052, menu 8.1, 1..300 min,
 #   stored in seconds), Add-heat block temperature (0x0053, menu 8.2, -10..+20 °C),
 #   Coupling difference (0x0002, 2..15), Hot water difference (0x002C, 2..15),
+#   Fast restart (button, 0x0075 = 1, the pump clears it itself),
 #   Curve adjustment points at -35..+20 °C outdoor (0x0008-0x001E, every second address, -10..+10),
 #   Extra hot water (0x07:0x0001, min), Holiday mode (0x0023, min), Hot water stop temperature
 #   (0x002B), Electric heater allowed (0x003B, 0/1) and External control (0x01:0x201D, 0/1).
@@ -51,6 +52,12 @@ substitutions:
   # Device name on the network (vp-rego.local) and the name shown in Home Assistant.
   device_name: vp-rego
   friendly_name: Värmepump
+  # The fast restart button is only on /rego (behind the login). Set this to "false" in your own
+  # YAML (substitutions) to also show it in Home Assistant and on the ESPHome page.
+  fast_restart_internal: "true"
+  # Radiatorpump is the controller's output P1, an optional external pump. Most installations have
+  # none, so it is hidden. Set this to "false" if you have a pump connected to P1.
+  p1_pump_internal: "true"
 
 esphome:
   name: ${device_name}
@@ -472,21 +479,72 @@ sensor:
       sorting_group_id: sg_regl
       sorting_weight: 85
 
-  # Timer register 0x04:0x0002: restart timer, seconds left before the compressor may start.
-  # Reloaded with 900 s when the compressor stops. Writing it has no effect; service menu 5.6 shortens it.
+  # Restart lock (the compressor may not start again until it has run out):
+  #   lock left = restart setting 0x0061 (900 s) - (3600 - timer 0x04:0x000A).
+  # Timer 0x04:0x000A is set to 3600 when the compressor stops or the pump is powered on, and counts
+  # down once a second. The pump only copies the lock into timer 0x04:0x0002 while it has a demand,
+  # so 0x04:0x0002 alone shows 0 when idle although the lock is still running (verified on 3.04).
+  # Writing these has no effect; "Snabbåterstart (20 s)" under the remote panel on /rego shortens the
+  # lock like service menu 5.6.
   - platform: ivt_rego6xx_ctrl
     ivt_rego6xx_ctrl_id: rego
     ivt_rego6xx_ctrl_cmd: 0x04
     ivt_rego6xx_ctrl_addr: 0x0002
     id: aterstart_kvar
+    name: "Återstartstimer rå"
+    internal: true
+    unit_of_measurement: "min"
+    accuracy_decimals: 1
+    filters:
+      - multiply: 0.1666667
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x04
+    ivt_rego6xx_ctrl_addr: 0x000A
+    id: tid_sedan_stopp
+    name: "Tid sedan kompressorstopp rå"
+    internal: true
+    unit_of_measurement: "s"
+    accuracy_decimals: 0
+    filters:
+      - multiply: 10
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x0061
+    id: aterstart_tid
+    name: "Återstartstid"
+    internal: true
+    unit_of_measurement: "s"
+    accuracy_decimals: 0
+    filters:
+      - multiply: 10
+
+  - platform: template
     name: "Återstartstimer kvar"
     unit_of_measurement: "min"
     device_class: duration
     state_class: measurement
     accuracy_decimals: 1
     icon: mdi:timer-lock-outline
-    filters:
-      - multiply: 0.1666667
+    update_interval: 10s
+    lambda: |-
+      const float raw = id(aterstart_kvar).state;   // minutes, only while the pump has a demand
+      const float t   = id(tid_sedan_stopp).state;  // seconds, counts down from 3600
+      const float set = id(aterstart_tid).state;    // seconds, normally 900
+      if (std::isnan(t) || std::isnan(set)) {
+        return std::isnan(raw) ? NAN : raw;
+      }
+      float left = (t - (3600.0f - set)) / 60.0f;
+      if (left < 0.0f) {
+        left = 0.0f;
+      }
+      if (!std::isnan(raw) && raw > left) {
+        left = raw;
+      }
+      return left;
     web_server:
       sorting_group_id: sg_regl
       sorting_weight: 89
@@ -810,6 +868,8 @@ binary_sensor:
     ivt_rego6xx_ctrl_cmd: 0x02
     ivt_rego6xx_ctrl_addr: 0x0203
     name: "Radiatorpump"
+    # Output P1 (external pump). The controller drives it in heating even with no pump connected.
+    internal: ${p1_pump_internal}
     web_server:
       sorting_group_id: sg_drift
       sorting_weight: 60
@@ -1401,9 +1461,12 @@ number:
 
 
 switch:
-  # Switches on top of the two 0/1 settings above. They only write when you flip them.
+  # Switches on top of the two 0/1 settings above. They only write when you flip them
+  # (restore_mode: DISABLED, so nothing is written at boot).
   - platform: template
     name: "Elpatron tillåten"
+    # Never set the switch at boot: that would run turn_off_action and write 0 to the pump.
+    restore_mode: DISABLED
     icon: mdi:radiator
     lambda: |-
       if (std::isnan(id(elpatron_tillaten_nr).state)) return {};
@@ -1422,6 +1485,8 @@ switch:
 
   - platform: template
     name: "Extern styrning"
+    # Never set the switch at boot: that would run turn_off_action and write 0 to the pump.
+    restore_mode: DISABLED
     icon: mdi:remote
     lambda: |-
       if (std::isnan(id(extern_styrning_nr).state)) return {};
@@ -1579,6 +1644,25 @@ button:
     web_server:
       sorting_group_id: sg_larm
       sorting_weight: 30
+
+  # Fast restart (the same as service menu 5.6): asks the pump to shorten the restart timer
+  # to 20 s. Writes 1 to system register 0x0075; the pump applies it on its next pass and clears
+  # the flag itself (found in the 3.06 firmware; on 3.04 the restart setting 0x0061 = 900 matches).
+  # It bypasses the compressor's protection against frequent starts once: use it by hand only,
+  # never from an automation. Every press is also a write to the pump's flash.
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x03
+    ivt_rego6xx_ctrl_addr: 0x0075
+    ivt_rego6xx_ctrl_value: 0x000001
+    name: "Snabbåterstart (20 s)"
+    icon: mdi:timer-refresh-outline
+    # Only on /rego, under "Fjärrstyr panelen" (needs the login), unless fast_restart_internal is "false".
+    internal: ${fast_restart_internal}
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_regl
+      sorting_weight: 200
 
 
 

@@ -2064,6 +2064,27 @@ void IVTRego6xxCtrl::webRequestKey(const std::string& key)
     });
 }
 
+void IVTRego6xxCtrl::webRequestFastRestart()
+{
+    this->defer([this]() {
+#ifdef USE_IVT_REGO6XX_BUTTON
+        for (size_t idx = 0U; idx < m_buttonCount; ++idx)
+        {
+            IVTRego6xxButton* button = m_buttons[idx];
+
+            if ((Rego6xxCtrl::CMD_ID_WRITE_SYSTEM_REG == button->getCmdId()) && (FAST_RESTART_ADDR == button->getAddr()))
+            {
+                ESP_LOGI(WRITE_TAG, "Webbsidan begär snabbåterstart");
+                button->press();
+                setWebMessage("Snabbåterstart begärd. Återstartstimern bör visa cirka 20 s inom några sekunder.");
+                return;
+            }
+        }
+#endif
+        setWebMessage("Snabbåterstart finns inte i den här konfigurationen");
+    });
+}
+
 void IVTRego6xxCtrl::webRequestHistory()
 {
     this->defer([this]() {
