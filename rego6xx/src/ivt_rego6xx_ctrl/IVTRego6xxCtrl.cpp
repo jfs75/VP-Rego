@@ -462,6 +462,15 @@ bool IVTRego6xxCtrl::processButtons()
         {
             ESP_LOGI(WRITE_TAG, "Knapp '%s': 0x%02X:0x%04X skriven, pumpen kvitterade.", LOG_STR_ARG(currentButton->get_log_name()),
                      currentButton->getCmdId(), currentButton->getAddr());
+
+            /* Fast restart: read the timer back a few times to see whether the write stuck. */
+            if ((Rego6xxCtrl::CMD_ID_WRITE_TIMER_REG == currentButton->getCmdId()) && (FAST_RESTART_ADDR == currentButton->getAddr()))
+            {
+                m_verifyLeft    = VERIFY_READS;
+                m_verifyNo      = 0U;
+                m_verifyStartMs = millis();
+                m_verifyNextMs  = m_verifyStartMs;
+            }
         }
 
         m_ctrl.release();
@@ -2533,7 +2542,11 @@ bool IVTRego6xxCtrl::processTools()
     /* Select next job. */
     if (TOOL_NONE == m_toolJob)
     {
-        if (false == m_keyQueue.empty())
+        if ((0U < m_verifyLeft) && (0 <= static_cast<int32_t>(millis() - m_verifyNextMs)))
+        {
+            m_toolJob = TOOL_VERIFY;
+        }
+        else if (false == m_keyQueue.empty())
         {
             m_toolJob = TOOL_KEY;
         }
@@ -2747,6 +2760,47 @@ bool IVTRego6xxCtrl::processTools()
             /* Give the normal polling a turn between every read. */
             m_searchYield = true;
             m_toolJob     = TOOL_NONE;
+            return false;
+        }
+
+        return true;
+    }
+
+    if (TOOL_VERIFY == m_toolJob)
+    {
+        if (nullptr == m_toolStdRsp)
+        {
+            m_toolStdRsp = m_ctrl.readStd(Rego6xxCtrl::CMD_ID_READ_TIMER_REG, FAST_RESTART_ADDR);
+
+            if (nullptr == m_toolStdRsp)
+            {
+                /* Bus busy, try again next round. */
+                m_toolJob = TOOL_NONE;
+                return false;
+            }
+        }
+        else if ((true == m_toolStdRsp->isUsed()) && (false == m_toolStdRsp->isPending()))
+        {
+            ++m_verifyNo;
+
+            if ((true == m_toolStdRsp->isTimeout()) || (false == m_toolStdRsp->isValid()) ||
+                (Rego6xxCtrl::DEV_ADDR_HOST != m_toolStdRsp->getDevAddr()))
+            {
+                ESP_LOGW(WRITE_TAG, "Snabbåterstart kontroll %u: inget giltigt svar.", m_verifyNo);
+            }
+            else
+            {
+                ESP_LOGI(WRITE_TAG, "Snabbåterstart kontroll %u (%u ms efter skrivning): timer 0x000A = %u",
+                         m_verifyNo, static_cast<unsigned>(millis() - m_verifyStartMs),
+                         static_cast<unsigned>(m_toolStdRsp->getValue() & 0xFFFFU));
+            }
+
+            m_ctrl.release();
+            m_toolStdRsp   = nullptr;
+            --m_verifyLeft;
+            m_verifyNextMs = millis() + VERIFY_PERIOD_MS;
+            m_pauseTimer.start(REGO6xx_REQ_PAUSE);
+            m_toolJob      = TOOL_NONE;
             return false;
         }
 

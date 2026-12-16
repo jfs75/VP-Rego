@@ -136,7 +136,7 @@ After the compressor stops, the pump waits 15 minutes (the restart timer) before
 
 - It is on /rego under **Fjärrstyr panelen** and needs the login.
 - It bypasses the compressor's protection against frequent starts once. Use it only when needed, for example when testing or servicing, never from an automation.
-- Technically it moves timer 0x04:0x000A (time since compressor stop) forward so that 20 s of the lock remains. The value is computed from what the pump reported, the timer is only moved forward, and nothing is written when the lock already has 20 s or less left. The timer is in RAM, so there is no flash write. The restart time (900 s) is the setting in 0x0061. It must never be changed.
+- Technically it moves timer 0x04:0x000A (time since compressor stop) forward so that 20 s of the lock remains. The value is computed from what the pump reported, the timer is only moved forward, and nothing is written when the lock already has 20 s or less left. The timer is in RAM, so there is no flash write. Tested on firmware 3.04. The compressor only starts once the pump has a demand, so without one nothing visible happens. The restart time (900 s) is the setting in 0x0061. It must never be changed.
 
 **If you want the button in Home Assistant too:** add `fast_restart_internal: "false"` under `substitutions:` in your own YAML file (or change the value at the top of `vp-rego.yaml`) and install again. It then shows under Configuration on the device and on the ESPHome page. Keep in mind that it is then no longer protected by the /rego login but by Home Assistant's own access control.
 

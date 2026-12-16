@@ -112,7 +112,7 @@ Every value is read with 3×7-bit encoding and, unless noted, is the value × 10
 | --- | --- | --- | --- |
 | 0x0000 | Add-heat timer, time left before add-heat may start (menu 6.2) | s, counts down from the setting 0x0052 | ✓ |
 | 0x0002 | Restart timer, time left before the compressor may start. Only filled in while the pump has a demand, otherwise 0 even though the lock is running. Writes are acknowledged but ignored; service menu 5.6 shortens the lock to 20 s | s | ✓ |
-| 0x000A | Time since compressor stop: held at 3600 while the compressor runs (and set to 3600 at power-on), then counts down 1 per second after a stop. Lock left = 0x0061 − (3600 − 0x000A) | s | ✓ |
+| 0x000A | Time since compressor stop: held at 3600 while the compressor runs (and set to 3600 at power-on), then counts down 1 per second after a stop. Lock left = 0x0061 − (3600 − 0x000A). Writable with cmd 0x05 (volatile, sticks and keeps counting); moving it forward shortens the lock, verified on 3.04 | s | ✓ |
 | 0x000F | Extra hot water left, when started from the panel. Writing here starts extra hot water | min, counts down about 1 per minute | ✓ |
 
 ## Alarm codes (BA91)

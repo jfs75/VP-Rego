@@ -438,8 +438,16 @@ private:
         TOOL_CUSTOM,        /**< Read custom register slots. */
         TOOL_KEY,           /**< Simulate front panel key presses (cmd 0x01). */
         TOOL_CLOCK,         /**< Set the pump clock via menu 10. */
-        TOOL_SEARCH         /**< Search the RAM for values (read only, cmd 0x02). */
+        TOOL_SEARCH,        /**< Search the RAM for values (read only, cmd 0x02). */
+        TOOL_VERIFY         /**< Read back timer 0x04:0x000A after a fast restart (read only). */
     };
+
+    uint8_t                  m_verifyLeft             = 0U;  /**< Read-backs left after a fast restart. */
+    uint8_t                  m_verifyNo               = 0U;  /**< Number of the current read-back. */
+    uint32_t                 m_verifyNextMs           = 0U;  /**< Time of the next read-back. */
+    uint32_t                 m_verifyStartMs          = 0U;  /**< Time of the fast restart write. */
+    static const uint8_t     VERIFY_READS             = 5U;  /**< Read-backs after a fast restart. */
+    static const uint32_t    VERIFY_PERIOD_MS         = 1000U;
 
     /** Maximum number of registers per scan. */
     static const uint16_t    MAX_SCAN_COUNT         = 256U;
