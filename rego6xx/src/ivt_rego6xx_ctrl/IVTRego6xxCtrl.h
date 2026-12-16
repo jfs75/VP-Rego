@@ -336,16 +336,16 @@ private:
     static const size_t MAX_SENSORS                 = 40U;
 
     /** Maximum number of binary sensors. */
-    static const size_t MAX_BINARY_SENSORS          = 16U;
+    static const size_t MAX_BINARY_SENSORS          = 24U;
 
     /** Maximum number of text sensors. */
-    static const size_t MAX_TEXT_SENSORS            = 4U;
+    static const size_t MAX_TEXT_SENSORS            = 8U;
 
     /** Maximum number of buttons. */
     static const size_t MAX_BUTTONS                 = 6U;
 
     /** Maximum number of numbers. */
-    static const size_t MAX_NUMBERS                 = 8U;
+    static const size_t MAX_NUMBERS                 = 40U;
 
     /**
      * Duration in ms after the first time all kind of sensors are read.

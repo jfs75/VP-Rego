@@ -51,7 +51,7 @@ Har din pump en annan firmware än 3.04:
 - **Drift:** kompressor, tillsats steg 1 och 2, pumpar, växelventil, larm och panelens lysdioder.
 - **Display:** pumpens fyra textrader, senaste larm och larmhistorik.
 - **Timrar och drifttider:** tillskottstimer, återstartstimer, tid till elpatron och drifttider (meny 7).
-- **Inställningar som går att ändra:** värmekurva, finjustering, rumsbörvärde, rumsgivarens påverkan, sommarurkoppling, tillskottstimer och blockerat tillskott. Dessutom extra varmvatten, semesterläge, varmvattnets stopptemperatur, elpatron tillåten och extern styrning.
+- **Inställningar som går att ändra:** värmekurva, finjustering, kopplingsdifferens, varmvattendifferens, kurvjustering vid −35 till +20 °C, rumsbörvärde, rumsgivarens påverkan, sommarurkoppling, tillskottstimer och blockerat tillskott. Dessutom extra varmvatten, semesterläge, varmvattnets stopptemperatur, elpatron tillåten och extern styrning.
 - **Klocksynk:** pumpens klocka kontrolleras varje timme och ställs automatiskt via meny 10 om den avviker.
 - **Egen webbsida** (`/rego`): översikt, display, panel du kan klicka på och larmlogg.
 - **Registerverktyg** på ESPHome-sidan: egna register, registerskanner och sökning i pumpens minne. Verktygen läser bara.

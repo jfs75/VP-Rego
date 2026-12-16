@@ -22,7 +22,7 @@ wifi:
   ap:
     password: !secret rego_ap_password
 
-# Login for the ESPHome page (/?esphome) and for /update (firmware upload from the browser).
+# Login for the ESPHome page (/?esphome=1) and for /update (firmware upload from the browser).
 # /rego is open for viewing and panel control, but asks for the same login when the access level
 # is raised above KUND1 (KUND2, Service, Factory). Digest does not send the password in clear text.
 web_server:

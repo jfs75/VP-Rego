@@ -9,6 +9,8 @@
 #   Room setpoint (0x0021, menu 1.10, 10..30 °C), Room sensor influence (0x0022, menu 1.11, 0..10),
 #   Summer disconnect (0x0024, menu 1.14, 0..30 °C), Add-heat timer (0x0052, menu 8.1, 1..300 min,
 #   stored in seconds), Add-heat block temperature (0x0053, menu 8.2, -10..+20 °C),
+#   Coupling difference (0x0002, 2..15), Hot water difference (0x002C, 2..15),
+#   Curve adjustment points at -35..+20 °C outdoor (0x0008-0x001E, every second address, -10..+10),
 #   Extra hot water (0x07:0x0001, min), Holiday mode (0x0023, min), Hot water stop temperature
 #   (0x002B), Electric heater allowed (0x003B, 0/1) and External control (0x01:0x201D, 0/1).
 #   The register scanner, custom slots and RAM search only use the read commands 0x02 and 0x04.
@@ -28,7 +30,7 @@
 #   block under time: -> on_time: before you install.
 #
 # Own dashboard: http://vp-rego.local/rego (the start page redirects there; the ESPHome page with
-#   logs and register tools is at http://vp-rego.local/?esphome). Custom slots: add an address
+#   logs and register tools is at http://vp-rego.local/?esphome=1). Custom slots: add an address
 #   (0x002F or 0x04:0x0010) under "Registerverktyg" on the ESPHome page. They show up in
 #   Home Assistant as "Custom reg N" (raw/10), are read every 30 s and survive a restart.
 #
@@ -47,7 +49,7 @@
 
 substitutions:
   # Device name on the network (vp-rego.local) and the name shown in Home Assistant.
-  device_name: rego-test
+  device_name: vp-rego
   friendly_name: Värmepump
 
 esphome:
@@ -188,6 +190,9 @@ web_server:
     - id: sg_inst
       name: "Inställningar"
       sorting_weight: 40
+    - id: sg_kurva
+      name: "Kurvjustering"
+      sorting_weight: 45
     - id: sg_front
       name: "Frontpanel"
       sorting_weight: 50
@@ -668,61 +673,6 @@ sensor:
       sorting_group_id: sg_regl
       sorting_weight: 86
 
-  - platform: ivt_rego6xx_ctrl
-    ivt_rego6xx_ctrl_id: rego
-    ivt_rego6xx_ctrl_cmd: 0x02
-    ivt_rego6xx_ctrl_addr: 0x0002
-    name: "Kopplingsdifferens"
-    unit_of_measurement: "°C"
-    accuracy_decimals: 1
-    web_server:
-      sorting_group_id: sg_inst
-      sorting_weight: 30
-
-  - platform: ivt_rego6xx_ctrl
-    ivt_rego6xx_ctrl_id: rego
-    ivt_rego6xx_ctrl_cmd: 0x02
-    ivt_rego6xx_ctrl_addr: 0x0010
-    name: "Kurvjustering -15"
-    unit_of_measurement: "°C"
-    accuracy_decimals: 1
-    web_server:
-      sorting_group_id: sg_inst
-      sorting_weight: 60
-
-  - platform: ivt_rego6xx_ctrl
-    ivt_rego6xx_ctrl_id: rego
-    ivt_rego6xx_ctrl_cmd: 0x02
-    ivt_rego6xx_ctrl_addr: 0x0012
-    name: "Kurvjustering -10"
-    unit_of_measurement: "°C"
-    accuracy_decimals: 1
-    web_server:
-      sorting_group_id: sg_inst
-      sorting_weight: 70
-
-  - platform: ivt_rego6xx_ctrl
-    ivt_rego6xx_ctrl_id: rego
-    ivt_rego6xx_ctrl_cmd: 0x02
-    ivt_rego6xx_ctrl_addr: 0x0014
-    name: "Kurvjustering -5"
-    unit_of_measurement: "°C"
-    accuracy_decimals: 1
-    web_server:
-      sorting_group_id: sg_inst
-      sorting_weight: 80
-
-  - platform: ivt_rego6xx_ctrl
-    ivt_rego6xx_ctrl_id: rego
-    ivt_rego6xx_ctrl_cmd: 0x02
-    ivt_rego6xx_ctrl_addr: 0x0016
-    name: "Kurvjustering 0"
-    unit_of_measurement: "°C"
-    accuracy_decimals: 1
-    web_server:
-      sorting_group_id: sg_inst
-      sorting_weight: 90
-
   - platform: wifi_signal
     name: "WiFi-signal"
     update_interval: 60s
@@ -1028,6 +978,213 @@ number:
       sorting_group_id: sg_inst
       sorting_weight: 20
 
+  # Curve adjustment points: raise or lower the heat curve at one outdoor temperature (-35..+20 °C),
+  # -10..+10. Registers 0x0008-0x001E, every second address. Stored in the pump's flash like every
+  # setting: change them by hand, not from automations.
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x02
+    ivt_rego6xx_ctrl_cmd_write: 0x03
+    ivt_rego6xx_ctrl_addr: 0x0008
+    ivt_rego6xx_ctrl_min_value: -10
+    ivt_rego6xx_ctrl_max_value: 10
+    ivt_rego6xx_ctrl_step: 0.1
+    name: "Kurvjustering -35"
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:chart-bell-curve-cumulative
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_kurva
+      sorting_weight: 10
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x02
+    ivt_rego6xx_ctrl_cmd_write: 0x03
+    ivt_rego6xx_ctrl_addr: 0x000A
+    ivt_rego6xx_ctrl_min_value: -10
+    ivt_rego6xx_ctrl_max_value: 10
+    ivt_rego6xx_ctrl_step: 0.1
+    name: "Kurvjustering -30"
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:chart-bell-curve-cumulative
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_kurva
+      sorting_weight: 20
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x02
+    ivt_rego6xx_ctrl_cmd_write: 0x03
+    ivt_rego6xx_ctrl_addr: 0x000C
+    ivt_rego6xx_ctrl_min_value: -10
+    ivt_rego6xx_ctrl_max_value: 10
+    ivt_rego6xx_ctrl_step: 0.1
+    name: "Kurvjustering -25"
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:chart-bell-curve-cumulative
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_kurva
+      sorting_weight: 30
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x02
+    ivt_rego6xx_ctrl_cmd_write: 0x03
+    ivt_rego6xx_ctrl_addr: 0x000E
+    ivt_rego6xx_ctrl_min_value: -10
+    ivt_rego6xx_ctrl_max_value: 10
+    ivt_rego6xx_ctrl_step: 0.1
+    name: "Kurvjustering -20"
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:chart-bell-curve-cumulative
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_kurva
+      sorting_weight: 40
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x02
+    ivt_rego6xx_ctrl_cmd_write: 0x03
+    ivt_rego6xx_ctrl_addr: 0x0010
+    ivt_rego6xx_ctrl_min_value: -10
+    ivt_rego6xx_ctrl_max_value: 10
+    ivt_rego6xx_ctrl_step: 0.1
+    name: "Kurvjustering -15"
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:chart-bell-curve-cumulative
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_kurva
+      sorting_weight: 50
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x02
+    ivt_rego6xx_ctrl_cmd_write: 0x03
+    ivt_rego6xx_ctrl_addr: 0x0012
+    ivt_rego6xx_ctrl_min_value: -10
+    ivt_rego6xx_ctrl_max_value: 10
+    ivt_rego6xx_ctrl_step: 0.1
+    name: "Kurvjustering -10"
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:chart-bell-curve-cumulative
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_kurva
+      sorting_weight: 60
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x02
+    ivt_rego6xx_ctrl_cmd_write: 0x03
+    ivt_rego6xx_ctrl_addr: 0x0014
+    ivt_rego6xx_ctrl_min_value: -10
+    ivt_rego6xx_ctrl_max_value: 10
+    ivt_rego6xx_ctrl_step: 0.1
+    name: "Kurvjustering -5"
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:chart-bell-curve-cumulative
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_kurva
+      sorting_weight: 70
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x02
+    ivt_rego6xx_ctrl_cmd_write: 0x03
+    ivt_rego6xx_ctrl_addr: 0x0016
+    ivt_rego6xx_ctrl_min_value: -10
+    ivt_rego6xx_ctrl_max_value: 10
+    ivt_rego6xx_ctrl_step: 0.1
+    name: "Kurvjustering 0"
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:chart-bell-curve-cumulative
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_kurva
+      sorting_weight: 80
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x02
+    ivt_rego6xx_ctrl_cmd_write: 0x03
+    ivt_rego6xx_ctrl_addr: 0x0018
+    ivt_rego6xx_ctrl_min_value: -10
+    ivt_rego6xx_ctrl_max_value: 10
+    ivt_rego6xx_ctrl_step: 0.1
+    name: "Kurvjustering +5"
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:chart-bell-curve-cumulative
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_kurva
+      sorting_weight: 90
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x02
+    ivt_rego6xx_ctrl_cmd_write: 0x03
+    ivt_rego6xx_ctrl_addr: 0x001A
+    ivt_rego6xx_ctrl_min_value: -10
+    ivt_rego6xx_ctrl_max_value: 10
+    ivt_rego6xx_ctrl_step: 0.1
+    name: "Kurvjustering +10"
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:chart-bell-curve-cumulative
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_kurva
+      sorting_weight: 100
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x02
+    ivt_rego6xx_ctrl_cmd_write: 0x03
+    ivt_rego6xx_ctrl_addr: 0x001C
+    ivt_rego6xx_ctrl_min_value: -10
+    ivt_rego6xx_ctrl_max_value: 10
+    ivt_rego6xx_ctrl_step: 0.1
+    name: "Kurvjustering +15"
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:chart-bell-curve-cumulative
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_kurva
+      sorting_weight: 110
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x02
+    ivt_rego6xx_ctrl_cmd_write: 0x03
+    ivt_rego6xx_ctrl_addr: 0x001E
+    ivt_rego6xx_ctrl_min_value: -10
+    ivt_rego6xx_ctrl_max_value: 10
+    ivt_rego6xx_ctrl_step: 0.1
+    name: "Kurvjustering +20"
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:chart-bell-curve-cumulative
+    entity_category: config
+    web_server:
+      sorting_group_id: sg_kurva
+      sorting_weight: 120
+
   # Menu 1.10 room temperature, 10-30 °C per the manual (factory default 20). Only matters with a room sensor.
   - platform: ivt_rego6xx_ctrl
     ivt_rego6xx_ctrl_id: rego
@@ -1173,6 +1330,42 @@ number:
     web_server:
       sorting_group_id: sg_inst
       sorting_weight: 104
+
+  # Coupling difference: how far the start and stop limits for the radiator return (GT1) lie from its setpoint
+  # (see "Radiatorretur startgräns/stoppgräns"). 2-15 °C.
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x02
+    ivt_rego6xx_ctrl_cmd_write: 0x03
+    ivt_rego6xx_ctrl_addr: 0x0002
+    ivt_rego6xx_ctrl_min_value: 2
+    ivt_rego6xx_ctrl_max_value: 15
+    ivt_rego6xx_ctrl_step: 0.1
+    name: "Kopplingsdifferens"
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:arrow-expand-vertical
+    web_server:
+      sorting_group_id: sg_inst
+      sorting_weight: 30
+
+  # Hot water difference: how far the start and stop limits for hot water (GT3) lie from its setpoint
+  # (see "Varmvatten startgräns/stoppgräns"). 2-15 °C.
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x02
+    ivt_rego6xx_ctrl_cmd_write: 0x03
+    ivt_rego6xx_ctrl_addr: 0x002C
+    ivt_rego6xx_ctrl_min_value: 2
+    ivt_rego6xx_ctrl_max_value: 15
+    ivt_rego6xx_ctrl_step: 0.1
+    name: "Varmvattendifferens"
+    unit_of_measurement: "°C"
+    mode: box
+    icon: mdi:arrow-expand-vertical
+    web_server:
+      sorting_group_id: sg_inst
+      sorting_weight: 105
 
   # Electric heater allowed: 1 = allowed, 0 = off (0x03:0x003B).
   # Controlled with the switch "Elpatron tillåten".

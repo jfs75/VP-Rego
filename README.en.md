@@ -51,7 +51,7 @@ If your pump has firmware other than 3.04:
 - **Outputs:** compressor, add-heat steps 1 and 2, pumps, diverter valve, alarm and the panel LEDs.
 - **Display:** the pump's four text rows, latest alarm and alarm history.
 - **Timers and running hours:** add-heat timer, restart timer, time until the immersion heater starts, and running hours (menu 7).
-- **Settings you can change:** heat curve, fine adjustment, room setpoint, room sensor influence, summer disconnect, add-heat timer and add-heat block temperature. Also extra hot water, holiday mode, hot water stop temperature, electric heater allowed and external control.
+- **Settings you can change:** heat curve, fine adjustment, coupling difference, hot water difference, curve adjustment at −35 to +20 °C, room setpoint, room sensor influence, summer disconnect, add-heat timer and add-heat block temperature. Also extra hot water, holiday mode, hot water stop temperature, electric heater allowed and external control.
 - **Clock sync:** the pump's clock is checked every hour and set automatically through menu 10 if it drifts.
 - **Own web page** (`/rego`): overview, display, a clickable panel and the alarm log.
 - **Register tools** on the ESPHome page: custom registers, register scanner and search in the pump's memory. The tools only read.

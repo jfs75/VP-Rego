@@ -125,7 +125,7 @@ Entiteterna har svenska namn. Du kan döpa om dem i Home Assistant.
 | Adress | Vad |
 | --- | --- |
 | `http://vp-rego.local/rego` | Värmepumpens egen sida: översikt, display och panel, larm, temperaturer, drift och inställningar. Öppen utan inloggning. Startsidan skickar dig hit. |
-| `http://vp-rego.local/?esphome` | ESPHome-sidan med loggar och **Registerverktyg** (egna register, registerskanner, sökning i pumpens minne). Kräver inloggning. |
+| `http://vp-rego.local/?esphome=1` | ESPHome-sidan med loggar och **Registerverktyg** (egna register, registerskanner, sökning i pumpens minne). Kräver inloggning. |
 
 Panelen på /rego styr pumpen som om du tryckte på knapparna. Behörighet över KUND1 (KUND2, Service och Fabrik) kräver inloggningen. Fabriksnivån fungerar bara när displayen visar versionsbilden.
 

@@ -1,5 +1,5 @@
 (function () {
-  /* The start page redirects to /rego. Add ?esphome to the address
+  /* The start page redirects to /rego. Add ?esphome=1 to the address
      to stay on the ESPHome page (logs and register tools). */
   if (location.pathname === '/' && location.search.indexOf('esphome') === -1) {
     location.replace('/rego');

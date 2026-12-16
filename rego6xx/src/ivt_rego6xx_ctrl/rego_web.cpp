@@ -63,7 +63,7 @@ body.tools .main,body:not(.tools) .tool{display:none!important}body.tools{paddin
 .tiles{grid-template-columns:1fr 1fr;gap:8px}.tile .v{font-size:22px}.hm{display:none}
 .row input:not([type=checkbox]),.row select{flex:1 1 120px;min-width:0}th,td{padding:5px 4px}.scroll{max-height:none}}
 </style></head><body><div class="wrap">
-<div class="top main"><h1>Värmepump</h1><span class="mut"><a href="/?esphome">ESPHome-sidan (loggar och registerverktyg)</a></span></div>
+<div class="top main"><h1>Värmepump</h1><span class="mut"><a href="/?esphome=1">ESPHome-sidan (loggar och registerverktyg)</a></span></div>
 <div id="nocomm" class="nocomm" style="display:none">Ingen kontakt med pumpen. Värdena är okända tills den svarar igen.</div>
 <div id="msg" class="mut main"></div>
 
@@ -114,12 +114,12 @@ const N={0x20D:['Inne (GT5)','°C','temp'],0x20A:['Ute (GT2)','°C','temp'],0x20
 0x6E:['Radiatorretur börvärde (GT1)','°C','regl'],0x6F:['Radiatorretur startgräns (GT1 till)','°C','regl'],0x70:['Radiatorretur stoppgräns (GT1 från)','°C','regl'],
 0x2B:['Varmvatten börvärde (GT3)','°C','regl'],0x73:['Varmvatten startgräns (GT3 till)','°C','regl'],0x74:['Varmvatten stoppgräns (GT3 från)','°C','regl'],
 0x6D:['Framledning börvärde','°C','regl'],0x6C:['Tillsats effekt','%','regl'],0x42:['Ramptid öppna (0→100 %)','min','regl'],
-0x02:['Kopplingsdifferens','°C','inst'],
-0x10:['Kurvjustering −15','°C','inst'],0x12:['Kurvjustering −10','°C','inst'],0x14:['Kurvjustering −5','°C','inst'],0x16:['Kurvjustering 0','°C','inst'],
+
+
 0x48:['Drifttid VP värme','h','drt',0],0x4A:['Drifttid VP varmvatten','h','drt',0],0x4C:['Drifttid tillskott värme','h','drt',0],0x4E:['Drifttid tillskott varmvatten','h','drt',0]};
 const N4={0x00:['Tillskottstimer kvar','min','regl'],0x02:['Återstartstimer kvar','min','regl']};
 const nm=(c,a)=>c===4?N4[a]:N[a];
-const ORDS=['2:20D','2:20A','2:209','2:20B','2:20F','2:210','2:211','2:212','2:20E','2:6E','2:6F','2:70','2:2B','2:73','2:74','2:6D','2:6C','4:0','4:2','2:42','2:2','2:10','2:12','2:14','2:16','2:48','2:4A','2:4C','2:4E'];
+const ORDS=['2:20D','2:20A','2:209','2:20B','2:20F','2:210','2:211','2:212','2:20E','2:6E','2:6F','2:70','2:2B','2:73','2:74','2:6D','2:6C','4:0','4:2','2:42','2:48','2:4A','2:4C','2:4E'];
 const ordS=(c,a)=>{const i=ORDS.indexOf(c+':'+a.toString(16).toUpperCase());return i<0?ORDS.length:i};
 const B={0x1FE:'Kompressor',0x1FF:'Tillsats steg 1',0x200:'Tillsats steg 2',0x205:'Växelventil varmvatten',0x1FD:'Brinepump',0x203:'Radiatorpump',0x204:'Värmebärarpump',0x206:'Larm'};
 const L={0x12:'On/Off',0x13:'Värme',0x14:'Tillsats',0x15:'Varmvatten',0x16:'Larm'};
@@ -198,11 +198,25 @@ async function hist(){setMsg('Läser larmhistorik…');await get('/rego/history'
 const EDIT=[
 {a:0x00,name:'Värmekurva',unit:'',min:0,max:10,dec:1,help:'Kurvlutning (meny 1.1). Ändra lite i taget, 0,2–0,6 räcker ofta.'},
 {a:0x01,name:'Finjustering kurva',unit:'',min:-10,max:10,dec:1,help:'Parallellförskjutning av kurvan (meny 1.2).'},
+{a:0x02,name:'Kopplingsdifferens',unit:'°C',min:2,max:15,dec:1,help:'Avgör hur långt start- och stoppgränsen för radiatorreturen (GT1) ligger från börvärdet.'},
+{a:0x2C,name:'Varmvattendifferens',unit:'°C',min:2,max:15,dec:1,help:'Avgör hur långt start- och stoppgränsen för varmvattnet (GT3) ligger från börvärdet.'},
 {a:0x21,name:'Rumsbörvärde',unit:'°C',min:10,max:30,dec:1,help:'Önskad rumstemperatur (meny 1.10). Verkar bara med rumsgivare.'},
 {a:0x22,name:'Rumsgivarens påverkan',unit:'',min:0,max:10,dec:0,help:'Hur mycket rumsgivaren påverkar kurvan (meny 1.11).'},
 {a:0x24,name:'Sommarurkoppling',unit:'°C',min:0,max:30,dec:1,help:'Över denna utetemperatur görs bara varmvatten (meny 1.14).'},
 {a:0x53,name:'Blockerat tillskott',unit:'°C',min:-10,max:20,dec:1,help:'Utetemperaturen där tillskottet tillåts starta (meny 8.2).'},
-{a:0x52,name:'Tillskottstimer',unit:'min',min:1,max:300,dec:0,help:'Fördröjning innan tillskottet får starta (meny 8.1).'}];
+{a:0x52,name:'Tillskottstimer',unit:'min',min:1,max:300,dec:0,help:'Fördröjning innan tillskottet får starta (meny 8.1).'},
+{a:0x08,name:'Kurvjustering −35 °C',unit:'°C',min:-10,max:10,dec:1,help:'Höjer eller sänker kurvan vid −35 °C ute.'},
+{a:0x0A,name:'Kurvjustering −30 °C',unit:'°C',min:-10,max:10,dec:1,help:'Höjer eller sänker kurvan vid −30 °C ute.'},
+{a:0x0C,name:'Kurvjustering −25 °C',unit:'°C',min:-10,max:10,dec:1,help:'Höjer eller sänker kurvan vid −25 °C ute.'},
+{a:0x0E,name:'Kurvjustering −20 °C',unit:'°C',min:-10,max:10,dec:1,help:'Höjer eller sänker kurvan vid −20 °C ute.'},
+{a:0x10,name:'Kurvjustering −15 °C',unit:'°C',min:-10,max:10,dec:1,help:'Höjer eller sänker kurvan vid −15 °C ute.'},
+{a:0x12,name:'Kurvjustering −10 °C',unit:'°C',min:-10,max:10,dec:1,help:'Höjer eller sänker kurvan vid −10 °C ute.'},
+{a:0x14,name:'Kurvjustering −5 °C',unit:'°C',min:-10,max:10,dec:1,help:'Höjer eller sänker kurvan vid −5 °C ute.'},
+{a:0x16,name:'Kurvjustering 0 °C',unit:'°C',min:-10,max:10,dec:1,help:'Höjer eller sänker kurvan vid 0 °C ute.'},
+{a:0x18,name:'Kurvjustering +5 °C',unit:'°C',min:-10,max:10,dec:1,help:'Höjer eller sänker kurvan vid +5 °C ute.'},
+{a:0x1A,name:'Kurvjustering +10 °C',unit:'°C',min:-10,max:10,dec:1,help:'Höjer eller sänker kurvan vid +10 °C ute.'},
+{a:0x1C,name:'Kurvjustering +15 °C',unit:'°C',min:-10,max:10,dec:1,help:'Höjer eller sänker kurvan vid +15 °C ute.'},
+{a:0x1E,name:'Kurvjustering +20 °C',unit:'°C',min:-10,max:10,dec:1,help:'Höjer eller sänker kurvan vid +20 °C ute.'}];
 function nval(a){const x=(D&&D.n||[]).find(e=>e[0]===a);return x?x[1]:null}
 function renderEditors(){const box=document.getElementById('editors');
 if(!box.dataset.built){let h='';for(const e of EDIT){const id='ed'+e.a;
@@ -244,7 +258,15 @@ bool RegoWebHandler::canHandle(AsyncWebServerRequest* request) const
     char      urlBuf[AsyncWebServerRequest::URL_BUF_SIZE];
     StringRef url = request->url_to(urlBuf);
 
-    return (true == url.starts_with("/rego"));
+    if (true == url.starts_with("/rego"))
+    {
+        return true;
+    }
+
+    /* The start page goes to /rego without the login. ESPHome's own page (with login) is /?esphome=1.
+     * The parameter needs a value: ESP-IDF does not see a bare key like /?esphome.
+     * This handler is registered before ESPHome's web server, so it is asked first. */
+    return (1U == url.size()) && ('/' == url.c_str()[0]) && (false == request->hasArg("esphome"));
 }
 
 void RegoWebHandler::handleRequest(AsyncWebServerRequest* request)
@@ -253,6 +275,12 @@ void RegoWebHandler::handleRequest(AsyncWebServerRequest* request)
     StringRef   urlRef = request->url_to(urlBuf);
     std::string url = (true == urlRef.empty()) ? std::string() : std::string(urlRef.c_str(), urlRef.size());
     const char* ok     = "{\"ok\":true}";
+
+    if ("/" == url)
+    {
+        request->redirect("/rego");
+        return;
+    }
 
     /* /rego is served without the web server login (only the access level needs it, see /rego/key).
      * Every request that does something carries the header X-Rego, which the page adds to its

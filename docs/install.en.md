@@ -125,7 +125,7 @@ The entities have Swedish names. You can rename them in Home Assistant.
 | Address | What |
 | --- | --- |
 | `http://vp-rego.local/rego` | The heat pump's own page: overview, display and panel, alarms, temperatures, outputs and settings. Open without login. The start page sends you here. |
-| `http://vp-rego.local/?esphome` | The ESPHome page with logs and **Registerverktyg** (custom registers, register scanner, search in the pump's memory). Needs the login. |
+| `http://vp-rego.local/?esphome=1` | The ESPHome page with logs and **Registerverktyg** (custom registers, register scanner, search in the pump's memory). Needs the login. |
 
 The panel on /rego controls the pump as if you pressed its keys. Access levels above KUND1 (KUND2, Service and Factory) need the login. The factory level only works while the display shows the version screen.
 
