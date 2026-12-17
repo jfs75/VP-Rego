@@ -222,7 +222,7 @@ function nval(a){const x=(D&&D.n||[]).find(e=>e[0]===a);return x?x[1]:null}
 function renderEditors(){const box=document.getElementById('editors');
 if(!box.dataset.built){let h='';for(const e of EDIT){const id='ed'+e.a;
 h+='<div class="ed" id="'+id+'w"><div class="edh" onclick="toggleEd('+e.a+')"><span class="nm">'+e.name+'</span><span class="dirty" id="'+id+'d" style="display:none">Ej sparat</span><span class="dirty" id="'+id+'s" style="display:none">Skickar…</span><span class="cur" id="'+id+'v">–</span><span class="chev"></span></div>'+
-'<div class="edb"><div class="row" style="flex-wrap:nowrap"><button style="width:38px" title="Minska siffran" onclick="stepEd('+e.a+',-1)">−</button><input id="'+id+'" type="number" style="width:80px;text-align:center" oninput="dirty['+e.a+']=true;markEd('+e.a+')"><button style="width:38px" title="Öka siffran" onclick="stepEd('+e.a+',1)">+</button><span>'+e.unit+'</span></div>'+
+'<div class="edb"><div class="row" style="flex-wrap:nowrap"><button style="width:38px" title="Minska" onclick="stepEd('+e.a+',-1)">−</button><input id="'+id+'" type="number" style="width:80px;text-align:center" oninput="dirty['+e.a+']=true;markEd('+e.a+')"><button style="width:38px" title="Öka" onclick="stepEd('+e.a+',1)">+</button><span>'+e.unit+'</span></div>'+
 '<div class="row"><button class="p" onclick="saveEd('+e.a+')">Spara</button><button onclick="undoEd('+e.a+')">Ångra</button></div><div class="mut">'+e.help+' Tillåtet '+e.min+' till '+e.max+(e.unit?' '+e.unit:'')+'.</div></div></div>'}
 box.innerHTML=h;box.dataset.built='1'}
 for(const e of EDIT){const el=document.getElementById('ed'+e.a),v=nval(e.a),P=pend[e.a];
@@ -235,8 +235,8 @@ function toggleEd(a){for(const e of EDIT){const w=document.getElementById('ed'+e
 function cfg(a){return EDIT.find(e=>e.a===a)}
 function markEd(a){document.getElementById('ed'+a+'d').style.display=dirty[a]?'':'none'}
 function stepEd(a,d){const e=cfg(a),el=document.getElementById('ed'+a);let v=parseFloat(el.value);if(isNaN(v))return;const f=Math.pow(10,e.dec);let t=Math.round(v*f);
-if(sign[a]===undefined)sign[a]=-1;if(t!==0)sign[a]=Math.sign(t);let m=Math.abs(t);if(d>0){m+=1}else if(m>0){m-=1}else{sign[a]=-sign[a];m=1}
-v=Math.min(e.max,Math.max(e.min,sign[a]*m/f));el.value=v.toFixed(e.dec);dirty[a]=true;markEd(a)}
+/* Plain plus/minus: + always raises the value, − always lowers it, also below zero. */
+t+=(d>0)?1:-1;v=Math.min(e.max,Math.max(e.min,t/f));el.value=v.toFixed(e.dec);dirty[a]=true;markEd(a)}
 function undoEd(a){const e=cfg(a),v=nval(a);dirty[a]=false;if(v!==null)document.getElementById('ed'+a).value=v.toFixed(e.dec);markEd(a)}
 async function saveEd(a){const e=cfg(a),v=parseFloat(document.getElementById('ed'+a).value),msg=document.getElementById('msg');
 if(isNaN(v)||v<e.min||v>e.max){msg.textContent=e.name+' måste vara mellan '+e.min+' och '+e.max+' '+e.unit;return}

@@ -122,6 +122,11 @@ esp32:
   board: esp32dev
   framework:
     type: arduino
+    sdkconfig_options:
+      # Room for longer request headers (default 512 bytes). Needed behind a reverse proxy such as
+      # Cloudflare Tunnel with Access, which adds long cookies and headers; otherwise the ESP answers
+      # "Header fields are too long" (HTTP 431).
+      CONFIG_HTTPD_MAX_REQ_HDR_LEN: "4096"
     # Optional tuning: the boot log may suggest options for your chip revision
     # (for example minimum_chip_revision and sram1_as_iram on ESP32 rev 3.x). Add them under
     #   advanced:
