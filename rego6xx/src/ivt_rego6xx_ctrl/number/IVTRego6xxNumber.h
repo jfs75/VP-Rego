@@ -65,7 +65,9 @@ namespace ivt_rego6xx_ctrl
 /**
  * IVT Rego6xx number for ESPHome.
  */
-class IVTRego6xxNumber : public number::Number, public number::NumberTraits
+/* Only number::Number as base: it already holds the traits. Also inheriting number::NumberTraits
+ * makes set_range() ambiguous in newer ESPHome versions. */
+class IVTRego6xxNumber : public number::Number
 {
 public:
 

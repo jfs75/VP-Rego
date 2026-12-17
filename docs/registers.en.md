@@ -70,7 +70,7 @@ Every value is read with 3×7-bit encoding and, unless noted, is the value × 10
 | 0x002D | Hot water start temperature | Temp | 25–48 |  |
 | 0x002E | Hot water peak stop | Temp | 50–70 |  |
 | 0x0032 | Heat pump +/− | Temp | −20–20 |  |
-| 0x003B | Electric heater allowed | Number | 1 = allowed, 0 = off | ✓ |
+| 0x003B | Electric heater allowed = menu 5.5 "Val av funktion tillskott" (0 = additional heat no, 1 = yes, matches the pump menu) | Number | 1 = allowed, 0 = off | ✓ |
 | 0x003C | External control mode, menu 5.7: what stops when the EXT input is short-circuited. 0 = no effect (factory setting), 1 = heat pump, add-heat and hot water stop, 2 = add-heat and hot water stop, 3 = add-heat stops (load monitor), 4 = hot water stops. Modes from the Greenline HT Plus installation manual; they match the pump's menu 5.7. That the register follows the menu is not checked | Number | 0–4 |  |
 | 0x0042 | Ramp time open, add-heat 0→100 % (menu 8.3.4), seconds | Number |  | ✓ |
 | 0x0043 | Ramp time close, add-heat 100→0 % (menu 8.3.5), seconds | Number |  | ✓ |
@@ -156,7 +156,7 @@ The front panel, the access level and the clock can be controlled through the se
 | 0x07 (read 0x02: 0x0447) | 0x0039 | Menu pointer | Start screen 0x1EFA, menu 1 0x1F1A, 2 0x237A, 3 0x259A, 10 Clock 0x369A | ✓ |
 | 0x02 | 0x7B5E–0x7B64 | Pump clock: sec, min, hour, day, month, weekday, year | BCD, read only | ✓ |
 | 0x07 (read 0x06) | 0x0001 | Extra hot water. Starts within about 10 s with step 2, diverter valve and compressor; the pump counts down and stops by itself | Minutes, 0 = off | ✓ |
-| 0x01 (read 0x00) | 0x201D (read 0x001D) | External control | 1 = on, 0 = off | ✓ |
+| 0x00 (read only) | 0x001D | EXT input: 1 when the pump's EXT terminals are short-circuited. The pump rewrites it from the physical input on every input scan, so a write via 0x01:0x201D is acknowledged but overwritten at once (verified on 3.04) | 0/1 | ✓ |
 
 - KUND2, Service and Factory only stick if DisplayTimeout is set to 0x0708 first; otherwise the level drops back to KUND1 after about 1 s.
 - The factory level is only accepted while the display shows the version screen.

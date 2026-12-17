@@ -70,7 +70,7 @@ Alla värden läses med 3×7-bitarskodning och är, om inget annat står, värde
 | 0x002D | VV-starttemp | Temp | 25–48 |  |
 | 0x002E | VV-spets stopp | Temp | 50–70 |  |
 | 0x0032 | Värmepump +/− | Temp | −20–20 |  |
-| 0x003B | Elpatron tillåten | Number | 1 = tillåten, 0 = av | ✓ |
+| 0x003B | Elpatron tillåten = meny 5.5 Val av funktion tillskott (0 = Tillskott nej, 1 = Tillskott ja, stämmer mot pumpens meny) | Number | 1 = tillåten, 0 = av | ✓ |
 | 0x003C | Extern styrning läge, meny 5.7: vad som stoppas när EXT-ingången kortsluts. 0 = ingen påverkan (fabriksvärde), 1 = värmepump, tillskott och varmvatten stoppas, 2 = tillskott och varmvatten stoppas, 3 = tillskott stoppas (belastningsvakt), 4 = varmvatten stoppas. Lägena enligt installationshandboken för Greenline HT Plus, och de stämmer med pumpens meny 5.7. Att registret följer menyn är ej kontrollerat | Number | 0–4 |  |
 | 0x0042 | Ramptid öppna, tillsats 0→100 % (meny 8.3.4), sekunder | Number |  | ✓ |
 | 0x0043 | Ramptid stäng, tillsats 100→0 % (meny 8.3.5), sekunder | Number |  | ✓ |
@@ -156,7 +156,7 @@ Frontpanelen, behörighetsnivån och klockan går att styra via serieporten. Men
 | 0x07 (läs 0x02: 0x0447) | 0x0039 | Menypekare | Startbild 0x1EFA, meny 1 0x1F1A, 2 0x237A, 3 0x259A, 10 Klocka 0x369A | ✓ |
 | 0x02 | 0x7B5E–0x7B64 | Pumpens klocka: sek, min, tim, dag, mån, veckodag, år | BCD, bara läsning | ✓ |
 | 0x07 (läs 0x06) | 0x0001 | Extra varmvatten. Startar inom ca 10 s med steg 2, växelventil och kompressor; pumpen räknar ner och avslutar själv | Minuter, 0 = av | ✓ |
-| 0x01 (läs 0x00) | 0x201D (läses 0x001D) | Extern styrning | 1 = på, 0 = av | ✓ |
+| 0x00 (endast läs) | 0x001D | EXT-ingång: 1 när pumpens EXT-plintar är kortslutna. Pumpen skriver om den från den fysiska ingången vid varje inläsning, så skrivning via 0x01:0x201D kvitteras men skrivs över direkt (verifierat på 3.04) | 0/1 | ✓ |
 
 - KUND2, Service och Fabrik håller bara om DisplayTimeout sätts till 0x0708 först; annars faller nivån till KUND1 efter ca 1 s.
 - Fabriksnivån tas bara emot när displayen visar versionsbilden.

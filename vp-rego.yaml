@@ -10,10 +10,10 @@
 #   Summer disconnect (0x0024, menu 1.14, 0..30 °C), Add-heat timer (0x0052, menu 8.1, 1..300 min,
 #   stored in seconds), Add-heat block temperature (0x0053, menu 8.2, -10..+20 °C),
 #   Coupling difference (0x0002, 2..15), Hot water difference (0x002C, 2..15),
-#   Fast restart (button, 0x0075 = 1, the pump clears it itself),
+#   Fast restart (button, moves timer 0x05:0x000A forward, RAM only),
 #   Curve adjustment points at -35..+20 °C outdoor (0x0008-0x001E, every second address, -10..+10),
 #   Extra hot water (0x07:0x0001, min), Holiday mode (0x0023, min), Hot water stop temperature
-#   (0x002B), Electric heater allowed (0x003B, 0/1) and External control (0x01:0x201D, 0/1).
+#   (0x002B) and Electric heater allowed (0x003B, 0/1, menu 5.5).
 #   The register scanner, custom slots and RAM search only use the read commands 0x02 and 0x04.
 #   Settings are stored in the pump's flash: do not change them from frequent automations.
 #
@@ -949,6 +949,19 @@ binary_sensor:
       sorting_group_id: sg_front
       sorting_weight: 50
 
+  # EXT input, read only: on when the pump's EXT terminals are short-circuited. What that does is
+  # set in menu 5.7 (0x003C). The pump rewrites this register from the physical input on every
+  # input scan, so it cannot be set from here (writes via 0x01:0x201D are overwritten, verified on 3.04).
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x00
+    ivt_rego6xx_ctrl_addr: 0x001D
+    name: "EXT-ingång"
+    icon: mdi:electric-switch
+    web_server:
+      sorting_group_id: sg_inst
+      sorting_weight: 108
+
 text_sensor:
   # Status text for "Tid till elpatron": Inget behov / Tillskottstimer räknar / Rampar upp / Rampar ner, inget behov / Elpatron igång.
   - platform: template
@@ -1453,26 +1466,9 @@ number:
     name: "Elpatron tillåten (värde)"
     internal: true
 
-  # External control: 1 = on, 0 = off. Front panel register.
-  # Written with 0x01:0x201D; the value reads back at 0x00:0x001D.
-  # Controlled with the switch "Extern styrning".
-  - platform: ivt_rego6xx_ctrl
-    ivt_rego6xx_ctrl_id: rego
-    ivt_rego6xx_ctrl_cmd_read: 0x00
-    ivt_rego6xx_ctrl_cmd_write: 0x01
-    ivt_rego6xx_ctrl_addr: 0x001D
-    ivt_rego6xx_ctrl_write_addr: 0x201D
-    ivt_rego6xx_ctrl_min_value: 0
-    ivt_rego6xx_ctrl_max_value: 1
-    ivt_rego6xx_ctrl_step: 1
-    ivt_rego6xx_ctrl_factor: 1
-    id: extern_styrning_nr
-    name: "Extern styrning (värde)"
-    internal: true
-
 
 switch:
-  # Switches on top of the two 0/1 settings above. They only write when you flip them
+  # Switch on top of the 0/1 setting above. It only writes when you flip it
   # (restore_mode: DISABLED, so nothing is written at boot).
   - platform: template
     name: "Elpatron tillåten"
@@ -1493,26 +1489,6 @@ switch:
     web_server:
       sorting_group_id: sg_inst
       sorting_weight: 107
-
-  - platform: template
-    name: "Extern styrning"
-    # Never set the switch at boot: that would run turn_off_action and write 0 to the pump.
-    restore_mode: DISABLED
-    icon: mdi:remote
-    lambda: |-
-      if (std::isnan(id(extern_styrning_nr).state)) return {};
-      return id(extern_styrning_nr).state > 0.5f;
-    turn_on_action:
-      - number.set:
-          id: extern_styrning_nr
-          value: 1
-    turn_off_action:
-      - number.set:
-          id: extern_styrning_nr
-          value: 0
-    web_server:
-      sorting_group_id: sg_inst
-      sorting_weight: 108
 
 text:
   - platform: template

@@ -43,7 +43,35 @@
       } catch (e) { /* not loaded yet */ }
     }, 500);
   }
-  function init() { addLink(); addTools(); }
+  /* "0" and "1" on each side of every switch, so it is clear which way is off and on.
+     The ESPHome page draws its rows inside shadow roots and redraws them, so look again every second. */
+  function findSwitches(root, out) {
+    var all = root.querySelectorAll('*');
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (el.tagName === 'ESP-SWITCH') out.push(el);
+      if (el.shadowRoot) findSwitches(el.shadowRoot, out);
+    }
+    return out;
+  }
+  function mark(text) {
+    var s = document.createElement('span');
+    s.className = 'rego-01';
+    s.textContent = text;
+    s.style.cssText = 'display:inline-block;width:14px;text-align:center;opacity:.6;' +
+      'font:13px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;vertical-align:middle;user-select:none';
+    return s;
+  }
+  function addSwitchMarks() {
+    var sw = findSwitches(document, []);
+    for (var i = 0; i < sw.length; i++) {
+      var el = sw[i], prev = el.previousElementSibling, next = el.nextElementSibling;
+      if (!(prev && prev.className === 'rego-01')) el.parentNode.insertBefore(mark('0'), el);
+      if (!(next && next.className === 'rego-01')) el.parentNode.insertBefore(mark('1'), el.nextSibling);
+      if (el.style.verticalAlign !== 'middle') el.style.verticalAlign = 'middle';
+    }
+  }
+  function init() { addLink(); addTools(); addSwitchMarks(); setInterval(addSwitchMarks, 1000); }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {
