@@ -6,12 +6,17 @@
     return;
   }
   var FONT = 'font:15px system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
+  /* Same language as the heat pump page: the choice made there, else the browser language. */
+  var EN = (function () {
+    try { var v = localStorage.getItem('regoLang'); if (v === 'sv' || v === 'en') return v === 'en'; } catch (e) { /* no storage */ }
+    return !/^(sv|nb|nn|no|da)/i.test(navigator.language || '');
+  })();
   function addLink() {
     if (document.getElementById('rego-link')) return;
     var a = document.createElement('a');
     a.id = 'rego-link';
     a.href = '/rego';
-    a.textContent = '← Till värmepumpens sida';
+    a.textContent = EN ? '← To the heat pump page' : '← Till värmepumpens sida';
     a.style.cssText = 'display:block;margin:12px auto;max-width:900px;padding:10px 14px;' +
       'border-radius:10px;background:#0a66c2;color:#fff;text-decoration:none;' + FONT + ';text-align:center';
     document.body.insertBefore(a, document.body.firstChild);
@@ -24,11 +29,11 @@
     box.id = 'rego-tools';
     box.style.cssText = 'margin:16px 8px 24px;' + FONT;
     var h = document.createElement('h2');
-    h.textContent = 'Registerverktyg';
+    h.textContent = EN ? 'Register tools' : 'Registerverktyg';
     h.style.cssText = 'font-size:18px;font-weight:500;margin:0 0 8px 4px';
     var f = document.createElement('iframe');
     f.src = '/rego/verktyg';
-    f.title = 'Registerverktyg';
+    f.title = EN ? 'Register tools' : 'Registerverktyg';
     f.style.cssText = 'display:block;width:100%;height:600px;border:0;background:transparent';
     f.setAttribute('allowtransparency', 'true');
     box.appendChild(h);

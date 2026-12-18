@@ -128,13 +128,15 @@ The entities have Swedish names. You can rename them in Home Assistant.
 | `http://vp-rego.local/rego` | The heat pump's own page: overview, display and panel, alarms, temperatures, outputs and settings. Open without login. The start page sends you here. |
 | `http://vp-rego.local/?esphome=1` | The ESPHome page with logs and **Registerverktyg** (custom registers, register scanner, search in the pump's memory). Needs the login. |
 
-The panel on /rego controls the pump as if you pressed its keys. Controlling the panel remotely (keys, knob and access level) needs the login. It is asked for when you tick Fjärrstyr panelen. The factory level only works while the display shows the version screen.
+The panel on /rego controls the pump as if you pressed its keys. Controlling the panel remotely (keys, knob and access level) needs the login. It is asked for when you tick Remote control the panel (Fjärrstyr panelen). The factory level only works while the display shows the version screen.
+
+The page follows the browser language the first time. Switch with **SV | EN** at the top right; the choice is remembered in that browser. The text on the pump display itself is always Swedish.
 
 ### Fast restart
 
 After the compressor stops, the pump waits 15 minutes (the restart timer) before the compressor may start again. **Snabbåterstart (20 s)** does the same as service menu 5.6 and shortens the wait to 20 seconds.
 
-- It is on /rego under **Fjärrstyr panelen** and needs the login.
+- It is on /rego under **Remote control the panel** (Fjärrstyr panelen) and needs the login.
 - It bypasses the compressor's protection against frequent starts once. Use it only when needed, for example when testing or servicing, never from an automation.
 - Technically it moves timer 0x04:0x000A (time since compressor stop) forward so that 20 s of the lock remains. The value is computed from what the pump reported, the timer is only moved forward, and nothing is written when the lock already has 20 s or less left. The timer is in RAM, so there is no flash write. Tested on firmware 3.04. The compressor only starts once the pump has a demand, so without one nothing visible happens. The restart time (900 s) is the setting in 0x0061. It must never be changed.
 

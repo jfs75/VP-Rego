@@ -130,6 +130,8 @@ Entiteterna har svenska namn. Du kan döpa om dem i Home Assistant.
 
 Panelen på /rego styr pumpen som om du tryckte på knapparna. För att fjärrstyra panelen (knappar, ratt och behörighetsnivå) krävs inloggningen. Den efterfrågas när du kryssar i Fjärrstyr panelen. Fabriksnivån fungerar bara när displayen visar versionsbilden.
 
+Sidan följer webbläsarens språk första gången. Byt med **SV | EN** uppe till höger; valet sparas i den webbläsaren. Texten på pumpens egen display är alltid svensk.
+
 ### Snabbåterstart
 
 Efter ett kompressorstopp väntar pumpen 15 minuter (återstartstimern) innan kompressorn får starta igen. **Snabbåterstart (20 s)** gör samma sak som servicemeny 5.6 och kortar väntan till 20 sekunder.

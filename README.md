@@ -54,7 +54,7 @@ Har din pump en annan firmware än 3.04:
 - **Inställningar som går att ändra:** värmekurva, finjustering, kopplingsdifferens, varmvattendifferens, kurvjustering vid −35 till +20 °C, rumsbörvärde, rumsgivarens påverkan, sommarurkoppling, tillskottstimer och blockerat tillskott. Dessutom extra varmvatten, semesterläge, varmvattnets stopptemperatur, elpatron tillåten och extern styrning.
 - **Snabbåterstart:** samma som servicemeny 5.6, kortar återstartstimern till 20 s. Ligger under fjärrstyrningen på /rego och kräver inloggning, se [installationsguiden](docs/install.sv.md#snabbåterstart).
 - **Klocksynk:** pumpens klocka kontrolleras varje timme och ställs automatiskt via meny 10 om den avviker.
-- **Egen webbsida** (`/rego`): översikt, display, panel du kan klicka på och larmlogg.
+- **Egen webbsida** (`/rego`): översikt, display, panel du kan klicka på och larmlogg. På svenska eller engelska (SV | EN uppe till höger).
 - **Registerverktyg** på ESPHome-sidan: egna register, registerskanner och sökning i pumpens minne. Verktygen läser bara.
 
 En komplett lista över register finns i [docs/registers.sv.md](docs/registers.sv.md).

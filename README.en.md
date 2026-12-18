@@ -54,10 +54,10 @@ If your pump has firmware other than 3.04:
 - **Settings you can change:** heat curve, fine adjustment, coupling difference, hot water difference, curve adjustment at −35 to +20 °C, room setpoint, room sensor influence, summer disconnect, add-heat timer and add-heat block temperature. Also extra hot water, holiday mode, hot water stop temperature, electric heater allowed and external control.
 - **Fast restart:** the same as service menu 5.6, shortens the restart timer to 20 s. It sits under the remote panel on /rego and needs the login, see the [installation guide](docs/install.en.md#fast-restart).
 - **Clock sync:** the pump's clock is checked every hour and set automatically through menu 10 if it drifts.
-- **Own web page** (`/rego`): overview, display, a clickable panel and the alarm log.
+- **Own web page** (`/rego`): overview, display, a clickable panel and the alarm log. In English or Swedish (SV | EN at the top right).
 - **Register tools** on the ESPHome page: custom registers, register scanner and search in the pump's memory. The tools only read.
 
-A complete register list is in [docs/registers.en.md](docs/registers.en.md). The entities and the web page are in Swedish.
+A complete register list is in [docs/registers.en.md](docs/registers.en.md). The entities in Home Assistant are in Swedish. The web page follows the browser language and can be switched between English and Swedish.
 
 ## Hardware in short
 
