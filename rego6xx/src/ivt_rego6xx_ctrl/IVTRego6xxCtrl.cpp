@@ -41,6 +41,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 #include <string>
 
 /******************************************************************************
@@ -395,6 +396,7 @@ bool IVTRego6xxCtrl::processButtons()
                         (restartS < 60.0F) || (restartS > 3600.0F))
                     {
                         ESP_LOGW(WRITE_TAG, "Snabbåterstart: timer 0x04:0x000A eller 0x0061 är inte läst än, inget skrivet.");
+                        setWebMessage("Snabbåterstart: pumpens timer är inte läst än, inget skrivet.");
                         ++m_currentButtonIndex;
                         continue;
                     }
@@ -403,6 +405,7 @@ bool IVTRego6xxCtrl::processButtons()
                     if (timeLeftS >= 3599.5F)
                     {
                         ESP_LOGW(WRITE_TAG, "Snabbåterstart: kompressorn går (timer 3600), inget skrivet.");
+                        setWebMessage("Snabbåterstart: kompressorn går, det finns ingen spärr att korta.");
                         ++m_currentButtonIndex;
                         continue;
                     }
@@ -413,11 +416,13 @@ bool IVTRego6xxCtrl::processButtons()
                     {
                         ESP_LOGW(WRITE_TAG, "Snabbåterstart: spärren har redan högst %u s kvar (timer %.0f), inget skrivet.",
                                  FAST_RESTART_LEFT_S, timeLeftS);
+                        setWebMessage("Snabbåterstart: spärren har redan högst 20 s kvar, inget skrivet.");
                         ++m_currentButtonIndex;
                         continue;
                     }
 
-                    value = target;
+                    value          = target;
+                    m_verifyTarget = target;
                     ESP_LOGI(WRITE_TAG, "Snabbåterstart: timer 0x000A %.0f -> %" PRIu32 " (spärr %.0f s -> %u s).",
                              timeLeftS, value, timeLeftS - (3600.0F - restartS), FAST_RESTART_LEFT_S);
                 }
@@ -445,6 +450,14 @@ bool IVTRego6xxCtrl::processButtons()
              (false == m_confirmRsp->isPending()))
     {
         IVTRego6xxButton* currentButton = m_buttons[m_currentButtonIndex];
+        const bool        isFastRestart = (Rego6xxCtrl::CMD_ID_WRITE_TIMER_REG == currentButton->getCmdId()) &&
+                                          (FAST_RESTART_ADDR == currentButton->getAddr());
+
+        if ((true == isFastRestart) &&
+            ((true == m_confirmRsp->isTimeout()) || (Rego6xxCtrl::DEV_ADDR_HOST != m_confirmRsp->getDevAddr())))
+        {
+            setWebMessage("Snabbåterstart: inget svar från pumpen, försök igen.");
+        }
 
         if (true == m_confirmRsp->isTimeout())
         {
@@ -464,7 +477,7 @@ bool IVTRego6xxCtrl::processButtons()
                      currentButton->getCmdId(), currentButton->getAddr());
 
             /* Fast restart: read the timer back a few times to see whether the write stuck. */
-            if ((Rego6xxCtrl::CMD_ID_WRITE_TIMER_REG == currentButton->getCmdId()) && (FAST_RESTART_ADDR == currentButton->getAddr()))
+            if (true == isFastRestart)
             {
                 m_verifyLeft    = VERIFY_READS;
                 m_verifyNo      = 0U;
@@ -575,12 +588,11 @@ bool IVTRego6xxCtrl::processNumberUpdates()
             snprintf(buf, sizeof(buf), "%s: %g skrivet till pumpen", LOG_STR_ARG(currentNumber->get_log_name()), m_writeValue);
             setWebMessage(buf);
 
-
-            /* Read all numbers back right away, so the new value shows up without waiting for the 60 s cycle. */
-            if (m_numberCount <= m_currentNumberIndex)
-            {
-                m_currentNumberIndex = 0U;
-            }
+            /* Read all numbers back right away, so the new value shows up without waiting for the 60 s cycle.
+             * Also when a read cycle is already running: it may have passed this number, and then the old value
+             * would stay for up to a minute (and /rego would say that the write failed). */
+            m_currentNumberIndex = 0U;
+            m_checkKey           = nullptr;
         }
         else if (MAX_WRITE_RETRIES > m_writeRetries)
         {
@@ -758,6 +770,7 @@ void IVTRego6xxCtrl::readSensors()
              (false == m_rego6xxRsp->isPending()))
     {
         IVTRego6xxSensor* currentSensor = m_sensors[m_currentSensorIndex];
+        ReadCheck         check         = READ_OK;
 
         if (true == m_rego6xxRsp->isTimeout())
         {
@@ -778,17 +791,34 @@ void IVTRego6xxCtrl::readSensors()
         {
             noteResponse(true);
 
-            float value = m_ctrl.toFloat(m_rego6xxRsp->getValue());
+            float         value = m_ctrl.toFloat(m_rego6xxRsp->getValue());
+            const int16_t raw   = static_cast<int16_t>(m_rego6xxRsp->getValue() & 0xFFFFU);
 
-            currentSensor->publish_state(value);
+            check = checkReading(currentSensor, LOG_STR_ARG(currentSensor->get_log_name()), raw,
+                                 m_sensorHasRaw[m_currentSensorIndex], m_sensorRaw[m_currentSensorIndex], CHECK_JUMP_RAW);
 
-            ESP_LOGI(TAG, "Read sensor '%s' successful: %0.2F (0x%06" PRIX32 ")", LOG_STR_ARG(currentSensor->get_log_name()), value, m_rego6xxRsp->getValue());
+            if (READ_OK == check)
+            {
+                m_sensorRaw[m_currentSensorIndex]    = raw;
+                m_sensorHasRaw[m_currentSensorIndex] = true;
+                currentSensor->publish_state(value);
+
+                ESP_LOGI(TAG, "Read sensor '%s' successful: %0.2F (0x%06" PRIX32 ")", LOG_STR_ARG(currentSensor->get_log_name()), value, m_rego6xxRsp->getValue());
+            }
         }
 
         m_ctrl.release();
         m_rego6xxRsp = nullptr;
 
-        nextSensor   = true;
+        if (READ_AGAIN == check)
+        {
+            /* Same sensor again after the pause. */
+            m_pauseTimer.start(REGO6xx_REQ_PAUSE);
+        }
+        else
+        {
+            nextSensor = true;
+        }
     }
     else
     /* Wait for pending command response. */
@@ -842,6 +872,7 @@ void IVTRego6xxCtrl::readBinarySensors()
              (false == m_rego6xxRsp->isPending()))
     {
         IVTRego6xxBinarySensor* currentBinarySensor = m_binarySensors[m_currentBinarySensorIndex];
+        ReadCheck               check               = READ_OK;
 
         if (true == m_rego6xxRsp->isTimeout())
         {
@@ -864,15 +895,30 @@ void IVTRego6xxCtrl::readBinarySensors()
 
             bool state = m_ctrl.toBool(m_rego6xxRsp->getValue());
 
-            currentBinarySensor->publish_state(state);
+            /* A change must be seen twice in a row, so one disturbed answer cannot raise a false alarm. */
+            check = checkReading(currentBinarySensor, LOG_STR_ARG(currentBinarySensor->get_log_name()), (true == state) ? 1 : 0,
+                                 currentBinarySensor->has_state(), (true == currentBinarySensor->state) ? 1 : 0, 0);
 
-            ESP_LOGI(TAG, "Read binary sensor '%s' successful: %s (0x%06" PRIX32 ")", LOG_STR_ARG(currentBinarySensor->get_log_name()), (false == state) ? "false" : "true", m_rego6xxRsp->getValue());
+            if (READ_OK == check)
+            {
+                currentBinarySensor->publish_state(state);
+
+                ESP_LOGI(TAG, "Read binary sensor '%s' successful: %s (0x%06" PRIX32 ")", LOG_STR_ARG(currentBinarySensor->get_log_name()), (false == state) ? "false" : "true", m_rego6xxRsp->getValue());
+            }
         }
 
         m_ctrl.release();
         m_rego6xxRsp = nullptr;
 
-        nextSensor   = true;
+        if (READ_AGAIN == check)
+        {
+            /* Same binary sensor again after the pause. */
+            m_pauseTimer.start(REGO6xx_REQ_PAUSE);
+        }
+        else
+        {
+            nextSensor = true;
+        }
     }
     else
     /* Wait for pending command response. */
@@ -1018,6 +1064,7 @@ void IVTRego6xxCtrl::readNumbers()
              (false == m_rego6xxRsp->isPending()))
     {
         IVTRego6xxNumber* currentNumber = m_numbers[m_currentNumberIndex];
+        ReadCheck         check         = READ_OK;
 
         if (true == m_rego6xxRsp->isTimeout())
         {
@@ -1040,14 +1087,34 @@ void IVTRego6xxCtrl::readNumbers()
 
             float value = currentNumber->fromRaw(m_rego6xxRsp->getValue());
 
-            currentNumber->publish_state(value);
+            const int16_t raw = static_cast<int16_t>(m_rego6xxRsp->getValue() & 0xFFFFU);
 
-            ESP_LOGI(TAG, "Read number '%s' successful: %0.2F (0x%06" PRIX32 ")", LOG_STR_ARG(currentNumber->get_log_name()), value, m_rego6xxRsp->getValue());
+            /* Settings rarely change: every change is read twice. */
+            check = checkReading(currentNumber, LOG_STR_ARG(currentNumber->get_log_name()), raw,
+                                 m_numberHasRaw[m_currentNumberIndex], m_numberRaw[m_currentNumberIndex], 0);
+
+            if (READ_OK == check)
+            {
+                m_numberRaw[m_currentNumberIndex]    = raw;
+                m_numberHasRaw[m_currentNumberIndex] = true;
+                currentNumber->publish_state(value);
+
+                ESP_LOGI(TAG, "Read number '%s' successful: %0.2F (0x%06" PRIX32 ")", LOG_STR_ARG(currentNumber->get_log_name()), value, m_rego6xxRsp->getValue());
+            }
         }
 
         m_ctrl.release();
         m_rego6xxRsp = nullptr;
-        nextSensor   = true;
+
+        if (READ_AGAIN == check)
+        {
+            /* Same number again after the pause. */
+            m_pauseTimer.start(REGO6xx_REQ_PAUSE);
+        }
+        else
+        {
+            nextSensor = true;
+        }
     }
     else
     /* Wait for pending command response. */
@@ -1125,6 +1192,7 @@ void IVTRego6xxCtrl::setCustomAddress(uint8_t idx, const std::string& spec)
     slot.enabled  = false;
     slot.spec.clear();
     slot.hasValue = false;
+    slot.fails    = 0U;
 
     if (false == text.empty())
     {
@@ -2140,7 +2208,7 @@ void IVTRego6xxCtrl::webRequestFastRestart()
             {
                 ESP_LOGI(WRITE_TAG, "Webbsidan begär snabbåterstart");
                 button->press();
-                setWebMessage("Snabbåterstart begärd, se loggen (rego_skriv).");
+                setWebMessage("Snabbåterstart begärd…");
                 return;
             }
         }
@@ -2464,8 +2532,6 @@ void IVTRego6xxCtrl::requestErrorHistory()
 }
 
 
-
-
 void IVTRego6xxCtrl::publishText(text_sensor::TextSensor* sensor, const std::string& text)
 {
     if ((nullptr != sensor) && ((sensor == m_lastErrorTextSensor) || (sensor == m_errorHistoryTextSensor)))
@@ -2579,6 +2645,7 @@ bool IVTRego6xxCtrl::processTools()
             m_scanNew       = 0U;
             m_scanChanges   = 0U;
             m_scanFailed    = 0U;
+            m_scanYield     = false;
             m_scanText.clear();
             {
                 std::lock_guard<std::mutex> lock(m_dataMutex);
@@ -2793,6 +2860,24 @@ bool IVTRego6xxCtrl::processTools()
                 ESP_LOGI(WRITE_TAG, "Snabbåterstart kontroll %u (%u ms efter skrivning): timer 0x000A = %u",
                          m_verifyNo, static_cast<unsigned>(millis() - m_verifyStartMs),
                          static_cast<unsigned>(m_toolStdRsp->getValue() & 0xFFFFU));
+
+                /* Show the new value at once. Otherwise the sensor keeps the value from before the write for up to
+                 * 30 s, and a second press would be computed from it and make the lock longer again. */
+                for (size_t sIdx = 0U; sIdx < m_sensorCount; ++sIdx)
+                {
+                    IVTRego6xxSensor* s = m_sensors[sIdx];
+
+                    if ((Rego6xxCtrl::CMD_ID_READ_TIMER_REG == s->getCmdId()) && (FAST_RESTART_ADDR == s->getAddr()))
+                    {
+                        m_sensorRaw[sIdx]    = static_cast<int16_t>(m_toolStdRsp->getValue() & 0xFFFFU);
+                        m_sensorHasRaw[sIdx] = true;
+                        s->publish_state(m_ctrl.toFloat(m_toolStdRsp->getValue()));
+                    }
+                }
+
+                setWebMessage(((m_toolStdRsp->getValue() & 0xFFFFU) <= m_verifyTarget) ?
+                              "Snabbåterstart: klart, spärren är kortad till 20 s." :
+                              "Snabbåterstart: pumpen tog inte emot det nya värdet.");
             }
 
             m_ctrl.release();
@@ -2873,6 +2958,15 @@ bool IVTRego6xxCtrl::processTools()
 
     if (TOOL_SCAN == m_toolJob)
     {
+        if ((true == m_scanYield) && (nullptr == m_toolStdRsp))
+        {
+            /* After each scan read, display and sensors (handled after the tools) take one turn.
+             * It has to be a round of its own: after every pause the state machine starts over with the buttons
+             * and comes to the tools first, so just leaving after a read would let the scan take every turn. */
+            m_scanYield = false;
+            return false;
+        }
+
         if (nullptr == m_toolStdRsp)
         {
             m_toolStdRsp = m_ctrl.readStd(m_scanCmd, m_scanAddr);
@@ -2969,13 +3063,8 @@ bool IVTRego6xxCtrl::processTools()
                 ++m_scanAddr;
             }
 
+            m_scanYield = true;
             m_pauseTimer.start(REGO6xx_REQ_PAUSE);
-
-            if (TOOL_SCAN == m_toolJob)
-            {
-                /* Let display and sensors (handled after the tools) take every other request during a scan. */
-                return false;
-            }
         }
         else
         {
@@ -2988,7 +3077,9 @@ bool IVTRego6xxCtrl::processTools()
 
         if (nullptr == m_toolStdRsp)
         {
-            m_toolStdRsp = m_ctrl.readStd(slot.cmdId, slot.addr);
+            m_customReqCmd  = slot.cmdId;
+            m_customReqAddr = slot.addr;
+            m_toolStdRsp    = m_ctrl.readStd(m_customReqCmd, m_customReqAddr);
 
             if (nullptr == m_toolStdRsp)
             {
@@ -2998,45 +3089,69 @@ bool IVTRego6xxCtrl::processTools()
         else if ((true == m_toolStdRsp->isUsed()) &&
                  (false == m_toolStdRsp->isPending()))
         {
-            if ((true == m_toolStdRsp->isTimeout()) ||
-                (false == m_toolStdRsp->isValid()) ||
-                (Rego6xxCtrl::DEV_ADDR_HOST != m_toolStdRsp->getDevAddr()))
+            ReadCheck check = READ_OK;
+
+            if ((false == slot.enabled) || (m_customReqCmd != slot.cmdId) || (m_customReqAddr != slot.addr))
+            {
+                /* The slot was changed or cleared while the request was in flight: not its value. */
+                ;
+            }
+            else if ((true == m_toolStdRsp->isTimeout()) ||
+                     (false == m_toolStdRsp->isValid()) ||
+                     (Rego6xxCtrl::DEV_ADDR_HOST != m_toolStdRsp->getDevAddr()))
             {
                 ESP_LOGW(SCAN_TAG, "Custom slot %u (0x%02X 0x%04X): no valid response", m_customIndex + 1U, slot.cmdId, slot.addr);
 
+                if (CUSTOM_MAX_FAILS > slot.fails)
                 {
-                    std::lock_guard<std::mutex> lock(m_dataMutex);
-                    slot.hasValue = false;
+                    ++slot.fails;
                 }
 
-                if (nullptr != slot.sensor)
+                if (CUSTOM_MAX_FAILS <= slot.fails)
                 {
-                    slot.sensor->publish_state(NAN);
+                    {
+                        std::lock_guard<std::mutex> lock(m_dataMutex);
+                        slot.hasValue = false;
+                    }
+
+                    if (nullptr != slot.sensor)
+                    {
+                        slot.sensor->publish_state(NAN);
+                    }
                 }
             }
             else
             {
                 int16_t raw = static_cast<int16_t>(m_toolStdRsp->getValue() & 0xFFFFU);
 
-                ESP_LOGD(SCAN_TAG, "Custom slot %u (0x%02X 0x%04X) = %d", m_customIndex + 1U, slot.cmdId, slot.addr, raw);
+                slot.fails = 0U;
+                check      = checkReading(&slot, slot.spec.c_str(), raw, slot.hasValue, slot.raw, CHECK_JUMP_RAW);
 
+                if (READ_OK == check)
                 {
-                    std::lock_guard<std::mutex> lock(m_dataMutex);
-                    slot.raw      = raw;
-                    slot.hasValue = true;
-                }
+                    ESP_LOGD(SCAN_TAG, "Custom slot %u (0x%02X 0x%04X) = %d", m_customIndex + 1U, slot.cmdId, slot.addr, raw);
 
-                if (nullptr != slot.sensor)
-                {
-                    slot.sensor->publish_state(raw / 10.0F);
+                    {
+                        std::lock_guard<std::mutex> lock(m_dataMutex);
+                        slot.raw      = raw;
+                        slot.hasValue = true;
+                    }
+
+                    if (nullptr != slot.sensor)
+                    {
+                        slot.sensor->publish_state(raw / 10.0F);
+                    }
                 }
             }
 
             m_ctrl.release();
             m_toolStdRsp = nullptr;
 
-            /* Next enabled slot. */
-            ++m_customIndex;
+            /* Next enabled slot, unless this one is to be read once more. */
+            if (READ_AGAIN != check)
+            {
+                ++m_customIndex;
+            }
 
             while ((MAX_CUSTOM_SLOTS > m_customIndex) && (false == m_customSlots[m_customIndex].enabled))
             {
@@ -3208,8 +3323,52 @@ void IVTRego6xxCtrl::noteResponse(bool isOk)
     }
 }
 
+IVTRego6xxCtrl::ReadCheck IVTRego6xxCtrl::checkReading(const void* key, const char* name, int32_t raw, bool hasLast, int32_t last, int32_t limit)
+{
+    if (key != m_checkKey)
+    {
+        /* First reading of this entity in this round. */
+        m_checkKey   = nullptr;
+        m_checkTries = 0U;
+    }
+
+    if ((false == hasLast) || (limit >= std::abs(raw - last)))
+    {
+        if (nullptr != m_checkKey)
+        {
+            ESP_LOGW(TAG, "'%s': ett stört svar sorterades bort (rått värde %d, nu %d).", name, static_cast<int>(m_checkRaw), static_cast<int>(raw));
+        }
+
+        m_checkKey = nullptr;
+        return READ_OK;
+    }
+
+    if ((nullptr != m_checkKey) && (limit >= std::abs(raw - m_checkRaw)))
+    {
+        /* The jump is confirmed by a second reading. */
+        m_checkKey = nullptr;
+        return READ_OK;
+    }
+
+    if (CHECK_MAX_TRIES <= m_checkTries)
+    {
+        ESP_LOGW(TAG, "'%s': svaren stämmer inte överens, behåller det gamla värdet tills vidare.", name);
+        m_checkKey = nullptr;
+        return READ_DROP;
+    }
+
+    m_checkKey = key;
+    m_checkRaw = raw;
+    ++m_checkTries;
+    return READ_AGAIN;
+}
+
 void IVTRego6xxCtrl::invalidateAll()
 {
+    std::fill(std::begin(m_sensorHasRaw), std::end(m_sensorHasRaw), false);
+    std::fill(std::begin(m_numberHasRaw), std::end(m_numberHasRaw), false);
+    m_checkKey = nullptr;
+
     for (size_t idx = 0U; idx < m_sensorCount; ++idx)
     {
         m_sensors[idx]->publish_state(NAN);

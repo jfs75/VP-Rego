@@ -214,10 +214,6 @@ public:
     /** Request reading the complete error history from the heatpump. */
     void requestErrorHistory();
 
-
-
-
-
     /** Sensor showing the restart timer in minutes (0x04:0x0002), used to check that the shortening took. */
     void setRestartTimerSensor(sensor::Sensor* sensor);
 
@@ -297,7 +293,7 @@ public:
 
     /**
      * Web: fast restart, the same as service menu 5.6 (shortens the restart timer to 20 s).
-     * Presses the button entity that writes 0x03:0x0075 = 1. Deferred to the main loop.
+     * Presses the button entity that writes timer 0x05:0x000A. Deferred to the main loop.
      */
     void webRequestFastRestart();
 
@@ -425,8 +421,32 @@ private:
 
     void noteResponse(bool isOk);
     void invalidateAll();
+
+    /* ---- Plausibility check ----
+     * The checksum is a plain XOR of three bytes, so a disturbed answer can pass it. Seen on 3.04: a register
+     * that is always 0 read as 0x8002 (-3276.6), right when the pump's own clock passed a whole hour. A value that
+     * jumps is therefore read once more, and only published when two readings in a row agree. */
+    enum ReadCheck
+    {
+        READ_OK = 0U, /**< Publish the value. */
+        READ_AGAIN,   /**< Read the same register once more before publishing. */
+        READ_DROP     /**< No two readings agree: keep the old value until the next cycle. */
+    };
+    ReadCheck checkReading(const void* key, const char* name, int32_t raw, bool hasLast, int32_t last, int32_t limit);
+
+    static const int32_t     CHECK_JUMP_RAW = 100;       /**< Larger jumps than this (raw, 10.0 degrees) are read twice. */
+    static const uint8_t     CHECK_MAX_TRIES = 3U;       /**< Extra readings before giving up for this cycle. */
+    const void*              m_checkKey = nullptr;       /**< Entity being checked, nullptr = none. */
+    int32_t                  m_checkRaw = 0;             /**< Reading waiting to be confirmed. */
+    uint8_t                  m_checkTries = 0U;          /**< Extra readings so far. */
+    int16_t                  m_sensorRaw[MAX_SENSORS] = { 0 };    /**< Last accepted raw value per sensor. */
+    bool                     m_sensorHasRaw[MAX_SENSORS] = { false };
+    int16_t                  m_numberRaw[MAX_NUMBERS] = { 0 };    /**< Last accepted raw value per number. */
+    bool                     m_numberHasRaw[MAX_NUMBERS] = { false };
     uint8_t                  m_writeRetries = 0U;        /**< Retries of the current write. */
-    static const uint8_t     MAX_WRITE_RETRIES = 2U;     /**< Retries after timeout or invalid confirmation. */
+    /** Retries after timeout or invalid confirmation. The pump does not answer for about 9 s at every whole hour by
+     *  its own clock; 5 retries of about 2 s each reach past that. */
+    static const uint8_t     MAX_WRITE_RETRIES = 5U;
 
     /** Tool jobs. */
     enum ToolJob
@@ -448,6 +468,7 @@ private:
     uint32_t                 m_verifyStartMs          = 0U;  /**< Time of the fast restart write. */
     static const uint8_t     VERIFY_READS             = 5U;  /**< Read-backs after a fast restart. */
     static const uint32_t    VERIFY_PERIOD_MS         = 1000U;
+    uint32_t                 m_verifyTarget           = 0U;  /**< Timer value written by the fast restart. */
 
     /** Maximum number of registers per scan. */
     static const uint16_t    MAX_SCAN_COUNT         = 256U;
@@ -544,6 +565,7 @@ private:
     uint16_t                 m_scanNew                = 0U;
     uint16_t                 m_scanChanges            = 0U;
     uint16_t                 m_scanFailed             = 0U;
+    bool                     m_scanYield              = false; /**< Skip one round after a scan read. */
     std::string              m_scanText;
     std::map<uint32_t, int16_t> m_scanBaseline;
     bool                     m_historyRequested       = false;
@@ -572,7 +594,12 @@ private:
         std::string     spec;              /**< Normalized address text, empty if unused. */
         bool            hasValue = false;  /**< A valid value has been read. */
         int16_t         raw      = 0;      /**< Last raw value. */
+        uint8_t         fails    = 0U;     /**< Missed answers in a row. */
     };
+
+    /** Missed answers in a row before a custom slot is shown as unknown. The pump does not answer for about
+     *  9 s at every whole hour by its own clock (3.04), so a single one says nothing. */
+    static const uint8_t     CUSTOM_MAX_FAILS       = 3U;
 
     CustomSlot               m_customSlots[MAX_CUSTOM_SLOTS];
     SpecSetter               m_specSetter;
@@ -625,6 +652,8 @@ private:
     /** Set the web page message. */
     void setWebMessage(const std::string& msg);
     uint8_t                  m_customIndex            = 0U;
+    uint8_t                  m_customReqCmd           = 0U;  /**< Command of the custom read in flight. */
+    uint16_t                 m_customReqAddr          = 0U;  /**< Address of the custom read in flight. */
     SimpleTimer              m_customTimer;
 
     /**

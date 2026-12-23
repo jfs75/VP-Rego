@@ -492,8 +492,8 @@ sensor:
   # so 0x04:0x0002 alone shows 0 when idle although the lock is still running (verified on 3.04).
   # With a demand 0x04:0x0002 is used as is: in 3.06 one kind of demand uses 0x0061 (900 s) and
   # another 0x0062 (300 s), and the pump knows which applies.
-  # Writing these has no effect; "Snabbåterstart (20 s)" under the remote panel on /rego shortens the
-  # lock like service menu 5.6.
+  # Writing 0x04:0x0002 has no effect; "Snabbåterstart (20 s)" under the remote panel on /rego shortens the
+  # lock like service menu 5.6, by moving 0x04:0x000A forward.
   - platform: ivt_rego6xx_ctrl
     ivt_rego6xx_ctrl_id: rego
     ivt_rego6xx_ctrl_cmd: 0x04
@@ -542,8 +542,9 @@ sensor:
       const float raw = id(aterstart_kvar).state;   // minutes, only while the pump has a demand
       const float t   = id(tid_sedan_stopp).state;  // seconds, counts down from 3600
       const float set = id(aterstart_tid).state;    // seconds, normally 900
-      // While the compressor runs there is no lock (the pump holds 0x04:0x000A at 3600).
-      if (id(kompressor_gar).has_state() && id(kompressor_gar).state) {
+      // While the compressor runs there is no lock. The pump holds 0x04:0x000A at 3600 then, which is checked
+      // too: at a start the timer is often read before the compressor status, and would show 15 min for 10 s.
+      if ((id(kompressor_gar).has_state() && id(kompressor_gar).state) || t >= 3599.5f) {
         return 0.0f;
       }
       // With a demand the pump fills in its own value (it can use 0x0062 instead of 0x0061
@@ -687,6 +688,10 @@ sensor:
   # Verified with connected power 2/3 (menu 5.2): step 1 switches on when the add-heat
   # percentage (0x006C) reaches 50 %. Other settings may use another limit: change ELPATRON_STEG1_PROCENT.
   # The timer only runs when the heat pump cannot keep up; otherwise there is no demand (sensor unknown).
+  # Two things look like a demand but are not (seen on 3.04, December 2026):
+  #   0x006C rests at 0.1 %, not 0, while the compressor is off: only 1 % or more counts as ramping.
+  #   While the compressor runs the timer flickers between 40:00 and 39:59: a real countdown loses about
+  #   30 s between two readings, so it must drop by at least 6 s to count.
   - platform: template
     id: tid_till_elpatron
     name: "Tid till elpatron"
@@ -698,6 +703,8 @@ sensor:
     update_interval: 30s
     lambda: |-
       static const float ELPATRON_STEG1_PROCENT = 50.0f;
+      static const float MIN_RAMP_PROCENT = 1.0f;
+      static const float MIN_TIMER_STEG = 0.1f;  // minutes
       static float lastTimer = NAN;
       static float lastEff = NAN;
       static uint32_t lastDecreaseMs = 0;
@@ -714,7 +721,7 @@ sensor:
       if (std::isnan(timer) || std::isnan(eff) || std::isnan(ramp)) {
         return NAN;
       }
-      if (!std::isnan(lastTimer) && timer < lastTimer) {
+      if (!std::isnan(lastTimer) && timer <= lastTimer - MIN_TIMER_STEG) {
         lastDecreaseMs = now;
       }
       lastTimer = timer;
@@ -724,11 +731,13 @@ sensor:
       const bool timerRaknar = (lastDecreaseMs != 0) && (now - lastDecreaseMs < 120000UL);
       const float rampKvar   = ramp * std::max(0.0f, ELPATRON_STEG1_PROCENT - eff) / 100.0f;
 
-      if (eff > 0.0f && effSjunker) {
+      const bool rampar = eff >= MIN_RAMP_PROCENT;
+
+      if (rampar && effSjunker) {
         id(elpatron_status).publish_state("Rampar ner, inget behov");
         return NAN;
       }
-      if (eff > 0.0f) {
+      if (rampar) {
         id(elpatron_status).publish_state("Rampar upp");
         return rampKvar;
       }

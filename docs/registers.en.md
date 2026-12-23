@@ -95,7 +95,7 @@ Every value is read with 3×7-bit encoding and, unless noted, is the value × 10
 | 0x0061 | Restart time: how long the compressor is locked after a stop or power-on. Factory value 900 s. The compressor's protection against frequent starts, do not change | s |  | ✓ |
 | 0x0062 | Unknown time setting, factory value 300 s (read on the pump, used by the restart logic in 3.06, meaning unclear) | s |  |  |
 | 0x006B | Connected electric heater power | Number |  |  |
-| 0x006C | Electric power in use, % (menu 8.5). Requested level that ramps per 0x0042; with connected power 2/3, step 1 switches on at 50 % | Number |  | ✓ |
+| 0x006C | Electric power in use, % (menu 8.5). Requested level that ramps per 0x0042; with connected power 2/3, step 1 switches on at 50 %. Rests at 0.1 % while the compressor is off, so count it as ramping only from 1 % | Number |  | ✓ |
 | 0x006D | Flow setpoint | Temp |  | ✓ |
 | 0x006E | GT1 setpoint | Temp |  | ✓ |
 | 0x006F | GT1 on | Temp |  | ✓ |

@@ -95,7 +95,7 @@ Alla värden läses med 3×7-bitarskodning och är, om inget annat står, värde
 | 0x0061 | Återstartstid: hur länge kompressorn spärras efter stopp eller strömpåslag. Fabriksvärde 900 s. Kompressorns skydd mot täta starter, ändra inte | s |  | ✓ |
 | 0x0062 | Okänd tidsinställning, fabriksvärde 300 s (läst på pumpen, används av återstartslogiken i 3.06, betydelse ej klarlagd) | s |  |  |
 | 0x006B | Inkopplad elpatroneffekt | Number |  |  |
-| 0x006C | Eleffekt i drift, % (meny 8.5). Begärd nivå som rampar enligt 0x0042; med anslutningseffekt 2/3 kopplas steg 1 in vid 50 % | Number |  | ✓ |
+| 0x006C | Eleffekt i drift, % (meny 8.5). Begärd nivå som rampar enligt 0x0042; med anslutningseffekt 2/3 kopplas steg 1 in vid 50 %. Ligger på 0,1 % i vila när kompressorn står still, så räkna först från 1 % som rampning | Number |  | ✓ |
 | 0x006D | Börvärde framledning | Temp |  | ✓ |
 | 0x006E | GT1 börvärde | Temp |  | ✓ |
 | 0x006F | GT1 till | Temp |  | ✓ |
