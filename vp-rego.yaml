@@ -4,7 +4,8 @@
 #
 # USE AT YOUR OWN RISK. See README.md / README.en.md.
 #
-# WRITES (only when you change a value yourself, never from a timer):
+# WRITES (only when you change a value yourself, never from a timer; the exceptions are the hot water peak in a
+# time window, if you switch it on, and the clock sync, see below):
 #   Heat curve (0x0000, menu 1.1, 0..10), Fine adjustment (0x0001, menu 1.2, -10..+10),
 #   Room setpoint (0x0021, menu 1.10, 10..30 °C), Room sensor influence (0x0022, menu 1.11, 0..10),
 #   Summer disconnect (0x0024, menu 1.14, 10..30 °C), Add-heat timer (0x0052, menu 8.1, 1..300 min,
@@ -14,6 +15,8 @@
 #   Curve adjustment points at -35..+20 °C outdoor (0x0008-0x001E, every second address, -10..+10),
 #   Extra hot water (0x07:0x0001, min), Holiday mode (0x0023, min), Hot water stop temperature
 #   (0x002B) and Electric heater allowed (0x003B, 0/1, menu 5.5).
+#   Hot water peak in a time window (off until you switch it on): starts and stops extra hot water and sets the
+#   pump's peak timer (0x07:0x0000), about three writes a month. Both are timers in the pump's RAM, not in flash.
 #   The register scanner, custom slots and RAM search only use the read commands 0x02 and 0x04.
 #   Settings are stored in the pump's flash: do not change them from frequent automations.
 #
@@ -86,6 +89,16 @@ esphome:
               call.perform();
             }
           });
+          id(rego).setPeakSetter([](bool on, uint16_t from, uint16_t to) {
+            if (on) {
+              id(vvspets_fran).make_call().set_time(from / 60, from % 60, 0).perform();
+              id(vvspets_till).make_call().set_time(to / 60, to % 60, 0).perform();
+              id(vvspets_styr).turn_on();
+            } else {
+              id(vvspets_styr).turn_off();
+            }
+            id(vvspets_plan).execute();
+          });
           id(rego).setCustomSensor(0, id(custom_1));
           id(rego).setCustomSensor(1, id(custom_2));
           id(rego).setCustomSensor(2, id(custom_3));
@@ -143,6 +156,7 @@ logger:
     rego_knapp: INFO
     rego_klocka: INFO
     rego_sok: INFO
+    rego_spets: INFO
 
 # All passwords and keys (Wi-Fi too) are read in vp-rego/security.yaml from vp-rego/secrets.yaml.
 # Copy vp-rego/secrets.yaml.example to vp-rego/secrets.yaml and fill it in. Never publish secrets.yaml.
@@ -537,22 +551,39 @@ sensor:
           float m = x * 10.0f;
           return (m < 0.0f) ? (m + 65536.0f) : m;
 
-  # Days until the next hot water peak. Unknown when the peak is switched off (interval 0).
+  # Peak temperature (menu 2.6), and the hot water temperature that the pump's own logic uses: GT3, or the
+  # external sensor on pumps that have one.
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x002E
+    id: vvspets_stopp
+    name: "Varmvattenspets temperatur rå"
+    internal: true
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x0214
+    id: vv_temp
+    name: "Varmvatten för reglering rå"
+    internal: true
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+
+  # Days until the next hot water peak: the planned run if the time window is on, otherwise when the pump's timer
+  # runs out. Unknown when the peak is switched off in the pump. Published by the script vvspets_plan.
   - platform: template
+    id: vvspets_om
     name: "Varmvattenspets om"
     unit_of_measurement: "d"
     device_class: duration
     state_class: measurement
     accuracy_decimals: 1
     icon: mdi:calendar-clock
-    update_interval: 60s
-    lambda: |-
-      const float kvar = id(vvspets_min).state;
-      const float intervall = id(vvspets_intervall).state;
-      if (std::isnan(kvar) || std::isnan(intervall) || intervall < 0.5f) {
-        return NAN;
-      }
-      return kvar / 1440.0f;
+    update_interval: never
     web_server:
       sorting_group_id: sg_regl
       sorting_weight: 65
@@ -962,6 +993,7 @@ binary_sensor:
     ivt_rego6xx_ctrl_id: rego
     ivt_rego6xx_ctrl_cmd: 0x02
     ivt_rego6xx_ctrl_addr: 0x0205
+    id: vaxelventil
     name: "Växelventil varmvatten"
     web_server:
       sorting_group_id: sg_drift
@@ -1554,6 +1586,7 @@ number:
     ivt_rego6xx_ctrl_max_value: 240
     ivt_rego6xx_ctrl_step: 1
     ivt_rego6xx_ctrl_factor: 1
+    id: extra_vv
     name: "Extra varmvatten"
     unit_of_measurement: "min"
     mode: box
@@ -1561,6 +1594,22 @@ number:
     web_server:
       sorting_group_id: sg_inst
       sorting_weight: 105
+
+  # The pump's timer for the hot water peak, shown in days (raw = minutes, unsigned). Only written by the script
+  # vvspets_plan, to the full interval once a run in the time window has reached the peak temperature.
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd_read: 0x06
+    ivt_rego6xx_ctrl_cmd_write: 0x07
+    ivt_rego6xx_ctrl_addr: 0x0000
+    ivt_rego6xx_ctrl_min_value: 0
+    ivt_rego6xx_ctrl_max_value: 30
+    ivt_rego6xx_ctrl_step: 0.1
+    ivt_rego6xx_ctrl_factor: 1440
+    ivt_rego6xx_ctrl_unsigned: true
+    id: vvspets_timer
+    name: "Varmvattenspetsens räknare"
+    internal: true
 
   # Holiday mode (verified on 3.04):
   #   system register 0x0023 = minutes left (1 day = 1440), 0 = off. The pump counts down by itself.
@@ -1657,7 +1706,107 @@ number:
     internal: true
 
 
+# Hot water peak (VV-spets, the pump's legionella run) in a time window. The pump itself does the peak at the first
+# hot water heating after its timer has run out, at any time of day. With the window on, the ESP does it when the
+# window opens, the last time before the timer would run out. How it works is described in rego6xx/custom_helpers.h.
+datetime:
+  - platform: template
+    id: vvspets_fran
+    type: time
+    name: "Varmvattenspets tidigast"
+    icon: mdi:clock-start
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    initial_value: "19:00:00"
+    on_value:
+      - script.execute: vvspets_plan
+    web_server:
+      sorting_group_id: sg_inst
+      sorting_weight: 110
+
+  # The run is over by this time. Leave at least 2 hours between the two.
+  - platform: template
+    id: vvspets_till
+    type: time
+    name: "Varmvattenspets senast"
+    icon: mdi:clock-end
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    initial_value: "07:00:00"
+    on_value:
+      - script.execute: vvspets_plan
+    web_server:
+      sorting_group_id: sg_inst
+      sorting_weight: 111
+
+interval:
+  - interval: 60s
+    then:
+      - script.execute: vvspets_plan
+
+script:
+  - id: vvspets_plan
+    then:
+      - lambda: |-
+          RegoPeakState &st = rego_peak_state();
+          RegoPeakInput in;
+          const auto t = id(sntp_time).now();
+          in.on       = id(vvspets_styr).state;
+          in.ready    = t.is_valid() && id(rego_comm).state;
+          in.minute   = t.timestamp / 60;
+          in.now      = t.hour * 60 + t.minute;
+          in.from     = id(vvspets_fran).hour * 60 + id(vvspets_fran).minute;
+          in.to       = id(vvspets_till).hour * 60 + id(vvspets_till).minute;
+          in.left     = id(vvspets_min).state;
+          in.interval = id(vvspets_intervall).state;
+          in.temp     = id(vv_temp).state;
+          in.stop     = id(vvspets_stopp).state;
+          in.extra    = id(extra_vv).state;
+          in.valve    = id(vaxelventil).state;
+
+          const RegoPeakAction act = rego_peak_step(in, st);
+          if (act.extra > 0) {
+            ESP_LOGI("rego_spets", "Startar varmvattenspets: extra varmvatten i högst %d min (%.1f °C nu, mål över %.1f °C)", act.extra, in.temp, in.stop);
+          } else if (act.extra == 0) {
+            ESP_LOGI("rego_spets", "Varmvattenspets klar, %.1f °C. Stoppar extra varmvatten.", in.temp);
+          }
+          if (act.extra >= 0) {
+            auto call = id(extra_vv).make_call();
+            call.set_value(act.extra);
+            call.perform();
+          }
+          if (act.rearm) {
+            ESP_LOGI("rego_spets", "Ställer pumpens räknare till %.0f dygn", in.interval / 1440.0f);
+            auto call = id(vvspets_timer).make_call();
+            call.set_value(in.interval / 1440.0f);
+            call.perform();
+            in.left = in.interval;   // shown right away, the timer is read again within half a minute
+          }
+
+          const int wait = rego_peak_wait(in, st);
+          id(vvspets_om).publish_state(wait < 0 ? NAN : wait / 1440.0f);
+          id(rego).setPeakInfo(in.on, in.from, in.to, wait < 0 ? 0 : (uint32_t) ((in.minute + wait) * 60), st.running);
+
 switch:
+  # Hot water peak in the time window above. Off: the pump does it whenever its timer has run out, as from the factory.
+  # The setting is kept in the ESP; nothing is written to the pump until a run is due.
+  - platform: template
+    id: vvspets_styr
+    name: "Varmvattenspets i tidsfönster"
+    icon: mdi:calendar-clock
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_on:
+      - script.execute: vvspets_plan
+    on_turn_off:
+      - script.execute: vvspets_plan
+    web_server:
+      sorting_group_id: sg_inst
+      sorting_weight: 109
+
   # Switch on top of the 0/1 setting above. It only writes when you flip it
   # (restore_mode: DISABLED, so nothing is written at boot).
   - platform: template
@@ -1812,6 +1961,29 @@ text:
           }
 
 button:
+  # Do the hot water peak right away, also outside the time window. It is over when the peak temperature is reached
+  # (at most 3 hours), and the pump's timer then starts over.
+  - platform: template
+    name: "Kör varmvattenspets nu"
+    icon: mdi:water-thermometer
+    entity_category: config
+    on_press:
+      - lambda: |-
+          const auto t = id(sntp_time).now();
+          if (!t.is_valid() || !id(rego_comm).state || std::isnan(id(extra_vv).state)) {
+            ESP_LOGW("rego_spets", "Kan inte starta varmvattenspets: ingen giltig tid eller ingen kontakt med pumpen");
+            return;
+          }
+          ESP_LOGI("rego_spets", "Startar varmvattenspets från knappen");
+          rego_peak_started(rego_peak_state(), t.timestamp / 60);
+          auto call = id(extra_vv).make_call();
+          call.set_value(REGO_PEAK_MAX);
+          call.perform();
+      - script.execute: vvspets_plan
+    web_server:
+      sorting_group_id: sg_inst
+      sorting_weight: 112
+
   - platform: template
     name: "Läs larmhistorik"
     icon: mdi:history

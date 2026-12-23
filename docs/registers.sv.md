@@ -19,6 +19,7 @@ Alla värden läses med 3×7-bitarskodning och är, om inget annat står, värde
 | 0x02 | 0x0211 | GT10 brine in | Temp | ✓ |
 | 0x02 | 0x0212 | GT11 brine ut | Temp | ✓ |
 | 0x02 | 0x0213 | Extern varmvattengivare. Finns på pumpar med separat varmvattenberedare i stället för inbyggd; utan givare visas ett orimligt fast värde. Ej testat | Temp |  |
+| 0x02 | 0x0214 | Varmvattentemperaturen som regleringen räknar med: GT3, eller enligt firmware 3.06 den externa givaren om det finns en | Temp | ✓ |
 | 0x02 | 0x01FD | Brinepump | Status | ✓ |
 | 0x02 | 0x01FE | Kompressor | Status | ✓ |
 | 0x02 | 0x01FF | Tillsats steg 1 | Status | ✓ |
@@ -123,7 +124,7 @@ Alla värden läses med 3×7-bitarskodning och är, om inget annat står, värde
 | 0x0001 | Larmtimer, tid kvar innan tillskottet tar över när ett larm har stoppat kompressorn (meny 6.3). Hålls på 0x0060 så länge inget sådant larm finns | s | ✓ |
 | 0x0002 | Återstartstimer, tid kvar innan kompressorn får starta. Fylls bara i när pumpen har ett behov, annars 0 även om spärren löper. Skrivning hit kvitteras men ignoreras; service-meny 5.6 kortar spärren till 20 s | s | ✓ |
 | 0x000A | Tid sedan kompressorstopp: hålls på 3600 medan kompressorn går (och sätts till 3600 vid strömpåslag), räknar sedan ned 1 per sekund efter stopp. Återstående spärr = 0x0061 − (3600 − 0x000A). Går att skriva med cmd 0x05 (flyktigt, fastnar och räknar vidare); att flytta fram den kortar spärren, verifierat på 3.04 | s | ✓ |
-| 0x000E | Varmvattenspets, tid kvar till nästa (meny 6.1). Samma som 0x06:0x0000 | min, utan tecken, räknar ner 1 per minut | ✓ |
+| 0x000E | Varmvattenspets, tid kvar till nästa (meny 6.1). Samma som 0x06:0x0000. VP-Rego ställer den med 0x07:0x0000 när varmvattenspetsen körs i ett tidsfönster (skrivningen är inte testad på 3.04 än) | min, utan tecken, räknar ner 1 per minut | ✓ |
 | 0x000F | Extra varmvatten kvar, när det startats från panelen. Skrivning hit startar extra varmvatten | min, räknar ner ca 1 per minut | ✓ |
 
 ## Larmkoder (BA91)

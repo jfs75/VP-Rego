@@ -1262,6 +1262,29 @@ void IVTRego6xxCtrl::setWebMessage(const std::string& msg)
     m_webMessage = msg;
 }
 
+void IVTRego6xxCtrl::setPeakInfo(bool isOn, uint16_t from, uint16_t to, uint32_t next, bool isRunning)
+{
+    std::lock_guard<std::mutex> lock(m_dataMutex);
+
+    m_peakKnown   = true;
+    m_peakOn      = isOn;
+    m_peakFrom    = from;
+    m_peakTo      = to;
+    m_peakNext    = next;
+    m_peakRunning = isRunning;
+}
+
+void IVTRego6xxCtrl::webRequestPeak(bool isOn, uint16_t from, uint16_t to)
+{
+    this->defer([this, isOn, from, to]() {
+        if (m_peakSetter)
+        {
+            m_peakSetter(isOn, from, to);
+            setWebMessage((true == isOn) ? "Tid för varmvattenspets sparad" : "Pumpen väljer själv tid för varmvattenspetsen");
+        }
+    });
+}
+
 void IVTRego6xxCtrl::webRequestAdd(const std::string& spec)
 {
     this->defer([this, spec]() {
@@ -2476,6 +2499,16 @@ std::string IVTRego6xxCtrl::buildWebJson()
     json += "\",\"eh\":\"";
     jsonEscape(m_historyCache, json);
     json += (true == m_commLost) ? "\",\"comm\":false" : "\",\"comm\":true";
+
+    /* Time window for the hot water peak: [on, opens, closes, unix time of the next, running]. Left out if it is
+     * not in the YAML. */
+    if (true == m_peakKnown)
+    {
+        snprintf(buf, sizeof(buf), ",\"pk\":[%u,%u,%u,%lu,%u]", (true == m_peakOn) ? 1U : 0U, m_peakFrom, m_peakTo,
+                 static_cast<unsigned long>(m_peakNext), (true == m_peakRunning) ? 1U : 0U);
+        json += buf;
+    }
+
     json += ",\"msg\":\"";
     jsonEscape(m_webMessage, json);
     json += "\"}";

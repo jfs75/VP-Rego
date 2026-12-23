@@ -130,6 +130,8 @@ Entiteterna har svenska namn. Du kan döpa om dem i Home Assistant.
 
 Panelen på /rego styr pumpen som om du tryckte på knapparna. För att fjärrstyra panelen (knappar, ratt och behörighetsnivå) krävs inloggningen. Den efterfrågas när du kryssar i Fjärrstyr panelen. Fabriksnivån fungerar bara när displayen visar versionsbilden.
 
+Inställningarna på /rego (värmekurva, rumsbörvärde, tid för varmvattenspets och så vidare) kan ändras **utan inloggning** av alla som når sidan. Öppna den därför inte mot internet utan ett eget skydd framför, till exempel VPN eller Cloudflare Access.
+
 Sidan följer webbläsarens språk första gången. Byt med **SV | EN** uppe till höger; valet sparas i den webbläsaren. Texten på pumpens egen display är alltid svensk.
 
 ### Snabbåterstart
@@ -141,6 +143,22 @@ Efter ett kompressorstopp väntar pumpen 15 minuter (återstartstimern) innan ko
 - Tekniskt flyttar den fram timern 0x04:0x000A (tid sedan kompressorstopp) så att 20 s av spärren återstår. Värdet räknas fram ur det pumpen rapporterat, timern flyttas bara framåt och ingenting skrivs om spärren redan har 20 s eller mindre kvar. Timern ligger i RAM, så det blir ingen flashskrivning. Testat på firmware 3.04. Kompressorn startar först när pumpen har ett behov, så utan behov händer inget synligt. Återstartstiden (900 s) är inställningen i 0x0061. Den ska aldrig ändras.
 
 **Vill du ha knappen i Home Assistant också:** lägg till `fast_restart_internal: "false"` under `substitutions:` i din egen YAML-fil (eller ändra värdet överst i `vp-rego.yaml`) och installera igen. Den syns då under Konfiguration på enheten och på ESPHome-sidan. Tänk på att den då inte längre skyddas av /rego-inloggningen, utan av Home Assistants egen behörighet.
+
+### Varmvattenspets i tidsfönster
+
+Varmvattenspetsen är pumpens legionellakörning: med jämna mellanrum (meny 2.2) värms varmvattnet till en högre temperatur (meny 2.6), sista biten med elpatronen. Pumpen har ingen inställning för klockslaget. När räknaren har gått ut körs spetsen vid nästa vanliga varmvattenladdning, oavsett tid på dygnet.
+
+Med ett tidsfönster, till exempel 19:00–07:00, gör ESP:n körningen i stället:
+
+- Ställ in tiderna på /rego under **Tid för varmvattenspets**, eller med *Varmvattenspets i tidsfönster* (på/av), *Varmvattenspets tidigast* och *Varmvattenspets senast* i Home Assistant. Funktionen är av från början.
+- Körningen startar när fönstret öppnar, den sista gången innan pumpens räknare skulle gå ut. Den är klar när varmvattnet har passerat spetstemperaturen, oftast inom en till två timmar, och håller sig inom fönstret om det är minst 2 timmar långt.
+- ESP:n startar **extra varmvatten**, som värmer till samma temperatur, stoppar det när temperaturen är nådd och ställer om pumpens räknare till hela intervallet. Det är timrar i pumpens RAM, så VP-Rego gör ingen flashskrivning.
+- **Pumpens egen räknare är reserv.** Är ESP:n borta, eller når körningen inte temperaturen, rörs inte räknaren och pumpen kör själv som vanligt. Tiden mellan två körningar blir alltså inte längre än det som är inställt i pumpen. Efter två misslyckade försök i rad lämnas det åt pumpen. Startar ESP:n om mitt i en körning ligger extra varmvatten kvar tills tiden är slut, högst tre timmar.
+- Elpatronen används även om *Elpatron tillåten* är av eller tillskottet är blockerat, precis som när pumpen kör spetsen själv.
+- Spetsen måste vara på i pumpen. Står intervallet i meny 2.2 på 0 händer ingenting.
+- Knappen *Kör varmvattenspets nu* i Home Assistant och på ESPHome-sidan startar en körning direkt, även utanför fönstret.
+
+Hur pumpen gör spetsen är utläst ur firmware 3.06. Att starta och stoppa extra varmvatten är testat på 3.04, men inte att ställa om räknaren.
 
 ## 11. Uppdatera
 

@@ -130,6 +130,8 @@ The entities have Swedish names. You can rename them in Home Assistant.
 
 The panel on /rego controls the pump as if you pressed its keys. Controlling the panel remotely (keys, knob and access level) needs the login. It is asked for when you tick Remote control the panel (Fjärrstyr panelen). The factory level only works while the display shows the version screen.
 
+The settings on /rego (heat curve, room setpoint, time for the hot water peak and so on) can be changed **without a login** by anyone who can reach the page. So do not open it to the internet without protection of your own in front, for example a VPN or Cloudflare Access.
+
 The page follows the browser language the first time. Switch with **SV | EN** at the top right; the choice is remembered in that browser. The text on the pump display itself is always Swedish.
 
 ### Fast restart
@@ -141,6 +143,22 @@ After the compressor stops, the pump waits 15 minutes (the restart timer) before
 - Technically it moves timer 0x04:0x000A (time since compressor stop) forward so that 20 s of the lock remains. The value is computed from what the pump reported, the timer is only moved forward, and nothing is written when the lock already has 20 s or less left. The timer is in RAM, so there is no flash write. Tested on firmware 3.04. The compressor only starts once the pump has a demand, so without one nothing visible happens. The restart time (900 s) is the setting in 0x0061. It must never be changed.
 
 **If you want the button in Home Assistant too:** add `fast_restart_internal: "false"` under `substitutions:` in your own YAML file (or change the value at the top of `vp-rego.yaml`) and install again. It then shows under Configuration on the device and on the ESPHome page. Keep in mind that it is then no longer protected by the /rego login but by Home Assistant's own access control.
+
+### Hot water peak in a time window
+
+The hot water peak is the pump's legionella run: at regular intervals (menu 2.2) the hot water is heated to a higher temperature (menu 2.6), the last part with the electric heater. The pump has no setting for the time of day. Once the timer has run out, the peak is done at the next ordinary hot water heating, whatever the time.
+
+With a time window, for example 19:00–07:00, the ESP does the run instead:
+
+- Set the times on /rego under **Time for hot water peak**, or with *Varmvattenspets i tidsfönster* (on/off), *Varmvattenspets tidigast* (earliest) and *Varmvattenspets senast* (latest) in Home Assistant. The function is off by default.
+- The run starts when the window opens, the last time before the pump's timer would run out. It is over once the hot water has passed the peak temperature, usually within an hour or two, and stays inside the window if that is at least 2 hours long.
+- The ESP starts **extra hot water**, which heats to the same temperature, stops it when the temperature is reached and sets the pump's timer to the full interval. These are timers in the pump's RAM, so VP-Rego makes no flash write.
+- **The pump's own timer is the backup.** If the ESP is not there, or the run does not reach the temperature, the timer is left alone and the pump does the peak itself as usual. So the time between two runs does not get longer than what is set in the pump. After two failed tries in a row it is left to the pump. If the ESP restarts during a run, extra hot water stays on until its time is up, at most three hours.
+- The heater is used even if *Elpatron tillåten* (heater allowed) is off or add-heat is blocked, just as when the pump does the peak itself.
+- The peak must be switched on in the pump. If the interval in menu 2.2 is 0, nothing happens.
+- The button *Kör varmvattenspets nu* (run the peak now) in Home Assistant and on the ESPHome page starts a run right away, also outside the window.
+
+How the pump does the peak was read out of firmware 3.06. Starting and stopping extra hot water has been tested on 3.04, but not setting the timer.
 
 ## 11. Updating
 

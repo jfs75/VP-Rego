@@ -14,6 +14,7 @@ ESPHome-firmware för IVT-värmepumpar med styrsystemet Rego 600-serien. Ett ESP
 >
 > - Projektet har ingen koppling till IVT eller Bosch.
 > - Ingrepp i pumpen kan påverka garanti och försäkring.
+> - Inställningarna på /rego kan ändras utan inloggning av alla som når sidan. Öppna den inte mot internet utan ett eget skydd framför.
 > - Inställningar sparas i pumpens flashminne. Ändra dem inte från automationer som körs ofta.
 > - Service- och fabriksnivån ger tillgång till inställningar som kan skada pumpen. Ändra inget du inte förstår.
 > - Arbete i elcentral eller på fast installation ska göras av behörig elektriker. Själva kopplingen här är lågspänning via serviceuttaget.
@@ -29,7 +30,7 @@ ESPHome-firmware för IVT-värmepumpar med styrsystemet Rego 600-serien. Ett ESP
 
 Gör alltid så här, i den här ordningen. Gå inte vidare förrän steget före fungerar.
 
-1. **Läs i minst ett dygn utan att ändra något.** Kontrollera att *Kontakt med pumpen* är på hela tiden och att temperaturer, drift (kompressor, tillsats, pumpar) och displayen stämmer med det pumpen själv visar. VP-Rego skriver ingenting till pumpen så länge du inte ändrar en inställning eller klickar i panelen. Undantaget är klocksynken, se [Annan firmware](#annan-firmware).
+1. **Läs i minst ett dygn utan att ändra något.** Kontrollera att *Kontakt med pumpen* är på hela tiden och att temperaturer, drift (kompressor, tillsats, pumpar) och displayen stämmer med det pumpen själv visar. VP-Rego skriver ingenting till pumpen så länge du inte ändrar en inställning eller klickar i panelen. Undantagen är klocksynken, se [Annan firmware](#annan-firmware), och [varmvattenspets i tidsfönster](docs/install.sv.md#varmvattenspets-i-tidsfönster) om du slår på det.
 2. **Skriv en ofarlig inställning.** Börja med **värmekurvan** (meny 1.1). Anteckna värdet, ändra ett steg i Home Assistant och kontrollera i pumpens meny 1.1 att det ändrades. Ändra sedan tillbaka och kontrollera igen.
 3. **Ta övriga inställningar en i taget** och kontrollera varje ändring på pumpens display.
 4. **Rör inte service- och fabriksnivån** om du inte vet exakt vad du gör.
@@ -54,6 +55,7 @@ Har din pump en annan firmware än 3.04:
 - **Rumsgivarens inverkan:** hur mycket rumsgivaren höjer eller sänker börvärdet just nu. Visar om värmekurvan är för hög eller för låg.
 - **Inställningar som går att ändra:** värmekurva, finjustering, kopplingsdifferens, varmvattendifferens, kurvjustering vid −35 till +20 °C, rumsbörvärde, rumsgivarens påverkan, sommarurkoppling, tillskottstimer och blockerat tillskott. Dessutom extra varmvatten, semesterläge, varmvattnets stopptemperatur, elpatron tillåten och extern styrning.
 - **Snabbåterstart:** samma som servicemeny 5.6, kortar återstartstimern till 20 s. Ligger under fjärrstyrningen på /rego och kräver inloggning, se [installationsguiden](docs/install.sv.md#snabbåterstart).
+- **Varmvattenspets i tidsfönster:** legionellakörningen kan styras till en del av dygnet, till exempel 19–07. Av från början, se [installationsguiden](docs/install.sv.md#varmvattenspets-i-tidsfönster).
 - **Klocksynk:** pumpens klocka kontrolleras varje timme och ställs automatiskt via meny 10 om den avviker.
 - **Egen webbsida** (`/rego`): översikt, display, panel du kan klicka på och larmlogg. På svenska eller engelska (SV | EN uppe till höger).
 - **Registerverktyg** på ESPHome-sidan: egna register, registerskanner och sökning i pumpens minne. Verktygen läser bara.

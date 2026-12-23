@@ -85,6 +85,8 @@ public:
         m_value(0.0F),
         m_isUpdateRequested(false)
     {
+        /* ESPHome starts a number at 0.0. Unknown until the first read, or 0.0 would be taken for a real value. */
+        state = NAN;
     }
 
     /**

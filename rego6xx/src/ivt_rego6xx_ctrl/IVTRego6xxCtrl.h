@@ -256,6 +256,29 @@ public:
     /** Set the function which stores custom slot addresses persistently. */
     void setCustomSpecSetter(SpecSetter setter) { m_specSetter = std::move(setter); }
 
+    /**
+     * Function that stores the time window for the hot water peak (switch and times in YAML).
+     * Parameters: switched on, opens, closes (minutes since midnight).
+     */
+    using PeakSetter = std::function<void(bool, uint16_t, uint16_t)>;
+
+    /** Set the function which stores the time window for the hot water peak. */
+    void setPeakSetter(PeakSetter setter) { m_peakSetter = std::move(setter); }
+
+    /**
+     * Show the time window for the hot water peak on /rego. The plan itself is in custom_helpers.h.
+     *
+     * @param[in] isOn      The window is switched on.
+     * @param[in] from      Opens, minutes since midnight.
+     * @param[in] to        Closes, minutes since midnight.
+     * @param[in] next      Unix time of the next peak, 0 = not known.
+     * @param[in] isRunning A run started by the ESP is in progress.
+     */
+    void setPeakInfo(bool isOn, uint16_t from, uint16_t to, uint32_t next, bool isRunning);
+
+    /** Web page: change the time window for the hot water peak (runs in main loop). */
+    void webRequestPeak(bool isOn, uint16_t from, uint16_t to);
+
     /** Web page: build JSON with custom slots and scan results. Thread safe. */
     std::string buildWebJson();
 
@@ -603,6 +626,13 @@ private:
 
     CustomSlot               m_customSlots[MAX_CUSTOM_SLOTS];
     SpecSetter               m_specSetter;
+    PeakSetter               m_peakSetter;
+    bool                     m_peakKnown    = false;   /**< setPeakInfo() has been called. */
+    bool                     m_peakOn       = false;   /**< The time window is switched on. */
+    bool                     m_peakRunning  = false;   /**< A run started by the ESP is in progress. */
+    uint16_t                 m_peakFrom     = 0U;      /**< Window opens, minutes since midnight. */
+    uint16_t                 m_peakTo       = 0U;      /**< Window closes, minutes since midnight. */
+    uint32_t                 m_peakNext     = 0U;      /**< Unix time of the next peak, 0 = not known. */
     std::mutex               m_dataMutex;              /**< Protects data read by the web page. */
     std::map<uint32_t, int16_t> m_scanLast;            /**< Values of the latest scan. */
 

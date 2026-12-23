@@ -14,6 +14,7 @@ ESPHome firmware for IVT heat pumps with the Rego 600-series controller. An ESP3
 >
 > - This project is not affiliated with IVT or Bosch.
 > - Tampering with the pump may affect its warranty and insurance.
+> - The settings on /rego can be changed without a login by anyone who can reach the page. Do not open it to the internet without protection of your own in front.
 > - Settings are stored in the pump's flash memory. Do not change them from frequently running automations.
 > - The service and factory access levels give access to settings that can damage the pump. Do not change anything you do not understand.
 > - Work in the fuse box or on fixed wiring must be done by a licensed electrician. The connection described here is low voltage through the service port.
@@ -29,7 +30,7 @@ ESPHome firmware for IVT heat pumps with the Rego 600-series controller. An ESP3
 
 Always do this, in this order. Do not move on until the previous step works.
 
-1. **Read for at least a day without changing anything.** Check that *Kontakt med pumpen* (contact with the pump) stays on and that temperatures, outputs (compressor, add-heat, pumps) and the display match what the pump itself shows. VP-Rego writes nothing to the pump as long as you do not change a setting or click in the panel. The exception is the clock sync, see [Other firmware](#other-firmware).
+1. **Read for at least a day without changing anything.** Check that *Kontakt med pumpen* (contact with the pump) stays on and that temperatures, outputs (compressor, add-heat, pumps) and the display match what the pump itself shows. VP-Rego writes nothing to the pump as long as you do not change a setting or click in the panel. The exceptions are the clock sync, see [Other firmware](#other-firmware), and the [hot water peak in a time window](docs/install.en.md#hot-water-peak-in-a-time-window) if you switch it on.
 2. **Write one harmless setting.** Start with the **heat curve** (menu 1.1). Note the value, change it one step in Home Assistant and check in the pump's menu 1.1 that it changed. Then change it back and check again.
 3. **Take the other settings one at a time** and check every change on the pump's display.
 4. **Do not touch the service and factory levels** unless you know exactly what you are doing.
@@ -54,6 +55,7 @@ If your pump has firmware other than 3.04:
 - **Effect of the room sensor:** how much the room sensor raises or lowers the setpoint right now. Shows whether the heat curve is too high or too low.
 - **Settings you can change:** heat curve, fine adjustment, coupling difference, hot water difference, curve adjustment at −35 to +20 °C, room setpoint, room sensor influence, summer disconnect, add-heat timer and add-heat block temperature. Also extra hot water, holiday mode, hot water stop temperature, electric heater allowed and external control.
 - **Fast restart:** the same as service menu 5.6, shortens the restart timer to 20 s. It sits under the remote panel on /rego and needs the login, see the [installation guide](docs/install.en.md#fast-restart).
+- **Hot water peak in a time window:** the legionella run can be kept to a part of the day, for example 19–07. Off by default, see the [installation guide](docs/install.en.md#hot-water-peak-in-a-time-window).
 - **Clock sync:** the pump's clock is checked every hour and set automatically through menu 10 if it drifts.
 - **Own web page** (`/rego`): overview, display, a clickable panel and the alarm log. In English or Swedish (SV | EN at the top right).
 - **Register tools** on the ESPHome page: custom registers, register scanner and search in the pump's memory. The tools only read.

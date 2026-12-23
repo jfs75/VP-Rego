@@ -2,7 +2,7 @@
 # !secret in this file reads vp-rego/secrets.yaml (the same folder as this file),
 # so all secrets for VP-Rego live in vp-rego/secrets.yaml, including Wi-Fi.
 
-# The firmware also reads the login, to ask for it on /rego when the access level is raised.
+# The firmware also reads the login, to ask for it on /rego when the panel is controlled remotely.
 substitutions:
   rego_web_user: !secret rego_web_user
   rego_web_password: !secret rego_web_password
@@ -23,8 +23,10 @@ wifi:
     password: !secret rego_ap_password
 
 # Login for the ESPHome page (/?esphome=1) and for /update (firmware upload from the browser).
-# /rego is open for viewing, but asks for the same login when the panel is controlled remotely
-# (keys, knob and access level). Digest does not send the password in clear text.
+# /rego is open without a login, also for changing the settings (heat curve and so on), but asks for the same
+# login when the panel is controlled remotely (keys, knob, access level and fast restart).
+# Do not open /rego to the internet without protection of your own in front.
+# Digest does not send the password in clear text.
 web_server:
   auth:
     type: digest

@@ -19,6 +19,7 @@ Every value is read with 3×7-bit encoding and, unless noted, is the value × 10
 | 0x02 | 0x0211 | GT10 brine in | Temp | ✓ |
 | 0x02 | 0x0212 | GT11 brine out | Temp | ✓ |
 | 0x02 | 0x0213 | External hot water sensor. On pumps with a separate hot water tank instead of a built-in one; without a sensor it shows an unreasonable fixed value. Not tested | Temp |  |
+| 0x02 | 0x0214 | The hot water temperature the control logic uses: GT3, or according to firmware 3.06 the external sensor if there is one | Temp | ✓ |
 | 0x02 | 0x01FD | Brine pump | Status | ✓ |
 | 0x02 | 0x01FE | Compressor | Status | ✓ |
 | 0x02 | 0x01FF | Add-heat step 1 | Status | ✓ |
@@ -123,7 +124,7 @@ Every value is read with 3×7-bit encoding and, unless noted, is the value × 10
 | 0x0001 | Alarm timer, time left before add-heat takes over when an alarm has stopped the compressor (menu 6.3). Held at 0x0060 while there is no such alarm | s | ✓ |
 | 0x0002 | Restart timer, time left before the compressor may start. Only filled in while the pump has a demand, otherwise 0 even though the lock is running. Writes are acknowledged but ignored; service menu 5.6 shortens the lock to 20 s | s | ✓ |
 | 0x000A | Time since compressor stop: held at 3600 while the compressor runs (and set to 3600 at power-on), then counts down 1 per second after a stop. Lock left = 0x0061 − (3600 − 0x000A). Writable with cmd 0x05 (volatile, sticks and keeps counting); moving it forward shortens the lock, verified on 3.04 | s | ✓ |
-| 0x000E | Hot water peak, time left until the next one (menu 6.1). Same as 0x06:0x0000 | min, unsigned, counts down 1 per minute | ✓ |
+| 0x000E | Hot water peak, time left until the next one (menu 6.1). Same as 0x06:0x0000. VP-Rego sets it with 0x07:0x0000 when the peak is done in a time window (the write has not been tested on 3.04 yet) | min, unsigned, counts down 1 per minute | ✓ |
 | 0x000F | Extra hot water left, when started from the panel. Writing here starts extra hot water | min, counts down about 1 per minute | ✓ |
 
 ## Alarm codes (BA91)
