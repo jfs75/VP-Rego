@@ -63,38 +63,47 @@ Alla värden läses med 3×7-bitarskodning och är, om inget annat står, värde
 | 0x0021 | Rumsbörvärde | Temp | 10–30 | ✓ |
 | 0x0022 | Rumsgivarens påverkan | Temp | 0–10 (heltal) | ✓ |
 | 0x0023 | Semesterläge, minuter kvar, räknar ner ca 1 per minut; 1 dag = 1440, 0 = av | Number | 0–65535 (utan tecken) | ✓ |
-| 0x0024 | Sommarurkoppling | Temp | 0–30 | ✓ |
+| 0x0024 | Sommarurkoppling (meny 1.14) | Temp | 10–30 | ✓ |
+| 0x0028 | RAD-drift mintid (meny 1.18): kortaste tid med värme när varmvatten också behövs. Fabriksvärde 20 min | s | 5–60 min |  |
 | 0x0029 | Extra varmvatten, inställning från panelen (meny 2), minuter. Startar inte ensamt: panelen sätter också timer 0x000F | Number | 0–48 h i menyn | ✓ |
+| 0x002A | Varmvattenspets, intervall (meny 2.2), 0 = av | min, utan tecken | 0–30 dygn | ✓ |
 | 0x002B | Varmvatten stopptemperatur, °C × 10 | Temp | 35–54 | ✓ |
 | 0x002C | VV-differens | Temp | 2–15 | ✓ |
 | 0x002D | VV-starttemp | Temp | 25–48 |  |
-| 0x002E | VV-spets stopp | Temp | 50–70 |  |
+| 0x002E | VV-spets stopp (meny 2.6). Fabriksvärde 65 | Temp | 50–70 |  |
+| 0x002F | VV-spets maxtid (meny 2.7). Fabriksvärde 180 min | s | 60–300 min |  |
+| 0x0030 | VV-maxtid (meny 2.8): längsta tid med varmvatten när värme också behövs. Fabriksvärde 30 min | s | 5–120 min | ✓ |
 | 0x0032 | Värmepump +/− | Temp | −20–20 |  |
-| 0x003B | Elpatron tillåten = meny 5.5 Val av funktion tillskott (0 = Tillskott nej, 1 = Tillskott ja, stämmer mot pumpens meny) | Number | 1 = tillåten, 0 = av | ✓ |
+| 0x003A | Enbart tillskott (meny 5.4) | Number | 0/1 |  |
+| 0x003B | Elpatron tillåten = meny 5.5 Val av funktion tillskott (0 = Tillskott nej, 1 = Tillskott ja, stämmer mot pumpens meny). Enligt 3.06 stoppar 0 bara tillskott som ska hjälpa värmepumpen, se [Så räknar pumpen](#så-räknar-pumpen) | Number | 1 = tillåten, 0 = av | ✓ |
 | 0x003C | Extern styrning läge, meny 5.7: vad som stoppas när EXT-ingången kortsluts. 0 = ingen påverkan (fabriksvärde), 1 = värmepump, tillskott och varmvatten stoppas, 2 = tillskott och varmvatten stoppas, 3 = tillskott stoppas (belastningsvakt), 4 = varmvatten stoppas. Lägena enligt installationshandboken för Greenline HT Plus, och de stämmer med pumpens meny 5.7. Att registret följer menyn är ej kontrollerat | Number | 0–4 |  |
+| 0x0041 | Firmwareversion, 3040 = 3.04 | Number |  | ✓ |
 | 0x0042 | Ramptid öppna, tillsats 0→100 % (meny 8.3.4), sekunder | Number |  | ✓ |
 | 0x0043 | Ramptid stäng, tillsats 100→0 % (meny 8.3.5), sekunder | Number |  | ✓ |
+| 0x0046 | Total tid som styrsystemet varit igång (meny 7.6). Räknar upp 1 per timme, tiondelar i 0x0047 | Timmar, utan tecken | 0–65535 | ✓ |
 | 0x0048 | Drifttid värmepump, värme | Timmar, utan tecken | 0–65535 | ✓ |
 | 0x0049 | Drifttid värmepump, värme: tiondelar till 0x0048. Räknar upp var 6:e minut i värmedrift; vid 9 → 0 ökar 0x0048 med 1 h | 0,1 h | 0–9 | ✓ |
 | 0x004A | Drifttid värmepump, varmvatten | Timmar, utan tecken | 0–65535 | ✓ |
-| 0x004B | Troligen drifttid värmepump, varmvatten: tiondelar till 0x004A (samma mönster som 0x0049, ej kontrollerat) | 0,1 h | 0–9 |  |
+| 0x004B | Drifttid värmepump, varmvatten: tiondelar till 0x004A (enligt 3.06, samma mönster som 0x0049) | 0,1 h | 0–9 |  |
 | 0x004C | Drifttid tillskott, värme | Timmar, utan tecken | 0–65535 | ✓ |
-| 0x004D | Troligen drifttid tillskott, värme: tiondelar till 0x004C (samma mönster som 0x0049, ej kontrollerat) | 0,1 h | 0–9 |  |
+| 0x004D | Drifttid tillskott, värme: tiondelar till 0x004C (enligt 3.06, samma mönster som 0x0049) | 0,1 h | 0–9 |  |
 | 0x004E | Drifttid tillskott, varmvatten | Timmar, utan tecken | 0–65535 | ✓ |
-| 0x004F | Troligen drifttid tillskott, varmvatten: tiondelar till 0x004E (samma mönster som 0x0049, ej kontrollerat) | 0,1 h | 0–9 |  |
+| 0x004F | Drifttid tillskott, varmvatten: tiondelar till 0x004E (enligt 3.06, samma mönster som 0x0049) | 0,1 h | 0–9 |  |
 | 0x0052 | Tillskottstimer, inställning i sekunder (meny 8.1) | Number |  | ✓ |
-| 0x0053 | Blockerat tillskott | Temp | −10–20 | ✓ |
-| 0x0058 | Tillsats ur vid GT9 | Temp | 30–60 |  |
-| 0x0059 | Block VP utetemp | Temp | −20–10 |  |
-| 0x005A | VB in hög retur GT9 | Temp | 30–60 |  |
-| 0x005B | VB ut max | Temp | 40–75 |  |
-| 0x005C | Köldbärare in min | Temp | −10–35 |  |
-| 0x005D | Köldbärare ut min | Temp | −10–35 |  |
-| 0x005E | Kompressor max | Temp | 100–140 |  |
-| 0x0060 | Okänd tidsinställning, fabriksvärde 3600 s (läst på pumpen, betydelse ej klarlagd) | s |  |  |
-| 0x0061 | Återstartstid: hur länge kompressorn spärras efter stopp eller strömpåslag. Fabriksvärde 900 s. Kompressorns skydd mot täta starter, ändra inte | s |  | ✓ |
-| 0x0062 | Okänd tidsinställning, fabriksvärde 300 s (läst på pumpen, används av återstartslogiken i 3.06, betydelse ej klarlagd) | s |  |  |
-| 0x006B | Inkopplad elpatroneffekt | Number |  |  |
+| 0x0053 | Blockerat tillskott (meny 8.2): tillskottet får bara värma huset när det är kallare ute än så här. 20,1 = ingen spärr (fabriksvärde i 3.06) | Temp | −10–20,1 | ✓ |
+| 0x0058 | Tillsats ur vid GT9 (meny 8.4). Fabriksvärde 55 | Temp | 30–60 |  |
+| 0x0059 | Block VP utetemp (meny 9.1): kompressorn spärras när det är kallare ute än så här. −20,1 = ingen spärr (fabriksvärde) | Temp | −20,1–10 |  |
+| 0x005A | VB in hög retur GT9, larmgräns (meny 9.2). Fabriksvärde 57 | Temp | 30–60 |  |
+| 0x005B | VB ut max GT8, larmgräns (meny 9.3). Fabriksvärde 70 | Temp | 40–75 |  |
+| 0x005C | Köldbärare in min GT10, larmgräns (meny 9.4). Fabriksvärde −10 | Temp | −10–35 |  |
+| 0x005D | Köldbärare ut min GT11, larmgräns (meny 9.5). Fabriksvärde −10 | Temp | −10–35 |  |
+| 0x005E | Kompressor max GT6, larmgräns (meny 9.6). Fabriksvärde 125 | Temp | 100–140 |  |
+| 0x005F | LP tidsfördröjning (meny 9.7): så länge efter start räknas inte lågtrycksvakten. Fabriksvärde 150 | s | 0–300 |  |
+| 0x0060 | Larmtimer tid (meny 9.8): så länge ett larm ska ha stoppat kompressorn innan tillskottet tar över. Fabriksvärde 3600 s | s | 5–120 min | ✓ |
+| 0x0061 | Återstartstid (Omstart VP RAD, meny 9.9): hur länge kompressorn spärras efter stopp eller strömpåslag. Fabriksvärde 900 s. Kompressorns skydd mot täta starter, ändra inte | s | 0–30 min | ✓ |
+| 0x0062 | Återstartstid för varmvatten (Omstart VP VV, meny 9.10), som 0x0061. Fabriksvärde 300 s, läst på pumpen. Betydelsen är från 3.06 | s | 0–30 min |  |
+| 0x006A | Driftläge: vad pumpen gör och varför, samma som texten under Info på startbilden. Koderna står under [Driftläge](#driftläge) | Kod | 0–25 | ✓ |
+| 0x006B | Anslutningseffekt elkassett (meny 5.2) | Number | 0–3 |  |
 | 0x006C | Eleffekt i drift, % (meny 8.5). Begärd nivå som rampar enligt 0x0042; med anslutningseffekt 2/3 kopplas steg 1 in vid 50 %. Ligger på 0,1 % i vila när kompressorn står still, så räkna först från 1 % som rampning | Number |  | ✓ |
 | 0x006D | Börvärde framledning | Temp |  | ✓ |
 | 0x006E | GT1 börvärde | Temp |  | ✓ |
@@ -103,16 +112,18 @@ Alla värden läses med 3×7-bitarskodning och är, om inget annat står, värde
 | 0x0073 | GT3 till | Temp |  | ✓ |
 | 0x0074 | GT3 från | Temp |  | ✓ |
 | 0x0075 | Snabbåterstart (meny 5.6): flagga som i 3.06 kortar återstartsspärren, men bara när pumpen har ett behov. På 3.04 kvitterades skrivningen utan synlig effekt. VP-Rego använder den inte | Number | 0/1 |  |
-| 0x0077 | Fjärrstyrning värme | Temp | 10–20 |  |
-| 0x0083 | Max värmebärardelta | Temp | 0–30 |  |
+| 0x0077 | Fjärrstyrning värme (meny 1.13). 20,1 = av (fabriksvärde) | Temp | 10–20,1 |  |
+| 0x0083 | Max värmebärardelta GT8 − GT9, larmgräns (meny 9.12). Fabriksvärde 13 | Temp | 0–30 |  |
 
 ## Timerregister
 
 | Register (0x04) | Namn | Enhet | ✓ |
 | --- | --- | --- | --- |
 | 0x0000 | Tillskottstimer, tid kvar innan tillsatsen får starta (meny 6.2) | s, räknar ner från inställningen 0x0052 | ✓ |
+| 0x0001 | Larmtimer, tid kvar innan tillskottet tar över när ett larm har stoppat kompressorn (meny 6.3). Hålls på 0x0060 så länge inget sådant larm finns | s | ✓ |
 | 0x0002 | Återstartstimer, tid kvar innan kompressorn får starta. Fylls bara i när pumpen har ett behov, annars 0 även om spärren löper. Skrivning hit kvitteras men ignoreras; service-meny 5.6 kortar spärren till 20 s | s | ✓ |
 | 0x000A | Tid sedan kompressorstopp: hålls på 3600 medan kompressorn går (och sätts till 3600 vid strömpåslag), räknar sedan ned 1 per sekund efter stopp. Återstående spärr = 0x0061 − (3600 − 0x000A). Går att skriva med cmd 0x05 (flyktigt, fastnar och räknar vidare); att flytta fram den kortar spärren, verifierat på 3.04 | s | ✓ |
+| 0x000E | Varmvattenspets, tid kvar till nästa (meny 6.1). Samma som 0x06:0x0000 | min, utan tecken, räknar ner 1 per minut | ✓ |
 | 0x000F | Extra varmvatten kvar, när det startats från panelen. Skrivning hit startar extra varmvatten | min, räknar ner ca 1 per minut | ✓ |
 
 ## Larmkoder (BA91)
@@ -142,6 +153,37 @@ Alla värden läses med 3×7-bitarskodning och är, om inget annat står, värde
 | 21 | Fel fasföljd |
 | 22 | Strömavbrott |
 | 23 | För stor temperaturdifferens |
+
+## Driftläge
+
+Koderna i register 0x006A, från firmware 3.06. På 3.04 är registret läst i värmedrift och visade rätt kod (3); övriga koder är inte kontrollerade där. Startbilden på pumpen visar samma läge i ord under Info.
+
+| Kod | Läge |
+| --- | --- |
+| 0 / 18 | Vila, inget behov |
+| 1 / 2 | Värmebehov / varmvattenbehov, väntar på omstart |
+| 3 / 4 / 7 | Värme: värmepump / värmepump + tillskott / enbart tillskott |
+| 5 / 6 / 8 | Varmvatten: värmepump / värmepump + tillskott / enbart tillskott |
+| 9 / 10 / 11 | Varmvattenspets: värmepump / värmepump + tillskott / enbart tillskott |
+| 12 / 13 / 14 | Extra varmvatten: värmepump / värmepump + tillskott / enbart tillskott |
+| 15 / 16 | Semester: värmepump / tillskott |
+| 17 / 21 | Sommar, inget behov |
+| 19 / 20 / 22 | Som 3 / 4 / 7, när värmen regleras på GT9 |
+| 24 / 25 | Fjärrstyrd värme: värmepump / tillskott |
+
+## Så räknar pumpen
+
+Utläst ur firmware 3.06. Börvärdesformeln är kontrollerad mot tre avläsningar på 3.04 (högst 0,1 °C fel). Resten är inte provat på 3.04, men inställningarna och timrarna som används ligger på samma register där. Larmgränserna 0x005A–0x005E och 0x0083 är också lästa på 3.04 och hade fabriksvärdena.
+
+- **Börvärdet för radiatorreturen (0x006E)** = kurvan vid aktuell utetemperatur + rumsgivarens inverkan, lägst 10 °C. Start- och stoppgränsen ligger halva kopplingsdifferensen under och över.
+- **Kurvan** = 20 + 0,16 × värmekurva × (20 − ute) + finjustering + kurvjustering. Kurvjusteringarna ligger var 5:e grad, med rät linje däremellan. Pumpen räknar med heltal, så det kan skilja några tiondelar.
+- **Rumsgivarens inverkan** = påverkan × (rumsbörvärde − inne). Används inte i semesterläge eller när en tidsstyrning (meny 4.1) flyttar kurvan. Ligger den stadigt under 0 är kurvan för hög vid den utetemperaturen.
+- **Omstart:** efter ett stopp väntar kompressorn 0x0061 (15 min) för värme och 0x0062 (5 min) för varmvatten. Behövs båda gäller den kortaste tiden.
+- **Värme och varmvatten samtidigt** turas om: varmvatten i högst 0x0030 (30 min), sedan värme i minst 0x0028 (20 min).
+- **Tillskottet:** tillskottstimern börjar om när kompressorn står still, och varje gång returen stiger medan den ligger över startgränsen. När den är nere på 0 rampar tillskottet upp så länge returen ligger mer än en fjärdedel av kopplingsdifferensen under börvärdet, och ner när den ligger mer än en åttondel över.
+- **Tillskott nej (meny 5.5)** stoppar bara det som ska hjälpa värmepumpen. Elpatronen används ändå vid extra varmvatten och varmvattenspets, och som reserv när ett larm har stoppat kompressorn i 0x0060 (60 min).
+- **Blockerat tillskott (meny 8.2)** gäller även reserven vid larm: är det varmare ute än gränsen värmer inte tillskottet huset. Extra varmvatten och varmvattenspets påverkas inte.
+- **Semesterläge** håller cirka 15 °C inne med rumsgivaren och använder inte kurvan.
 
 ## Panelstyrning och klocka (Rego637, firmware 3.04)
 

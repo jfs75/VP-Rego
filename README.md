@@ -36,7 +36,7 @@ Gör alltid så här, i den här ordningen. Gå inte vidare förrän steget för
 
 ## Annan firmware
 
-Allt är verifierat på firmware 3.04. Grundprotokollet är detsamma i hela Rego 600-serien, men menyadresser och panelstyrning skiljer sig mellan versioner. Firmwareversionen visas på pumpens versionsbild, se pumpens manual.
+Allt är verifierat på firmware 3.04. Grundprotokollet är detsamma i hela Rego 600-serien, men menyadresser och panelstyrning skiljer sig mellan versioner. Firmwareversionen visas på pumpens versionsbild, se pumpens manual. Den finns också i register 0x0041 (rådata 3040 = 3.04), som går att läsa med registerskannern.
 
 Har din pump en annan firmware än 3.04:
 
@@ -48,9 +48,10 @@ Har din pump en annan firmware än 3.04:
 ## Funktioner
 
 - **Givare:** alla GT-givare (radiatorretur, ute, varmvatten, rum, hetgas, värmebärare, brine), börvärden och tillsatsens effekt.
-- **Drift:** kompressor, tillsats steg 1 och 2, pumpar, växelventil, larm och panelens lysdioder.
+- **Drift:** driftläge i klartext (vad pumpen gör och varför), kompressor, tillsats steg 1 och 2, pumpar, växelventil, larm och panelens lysdioder.
 - **Display:** pumpens fyra textrader, senaste larm och larmhistorik.
-- **Timrar och drifttider:** tillskottstimer, återstartstimer, tid till elpatron och drifttider (meny 7).
+- **Timrar och drifttider:** tillskottstimer, återstartstimer, tid till elpatron, nästa varmvattenspets och drifttider (meny 7).
+- **Rumsgivarens inverkan:** hur mycket rumsgivaren höjer eller sänker börvärdet just nu. Visar om värmekurvan är för hög eller för låg.
 - **Inställningar som går att ändra:** värmekurva, finjustering, kopplingsdifferens, varmvattendifferens, kurvjustering vid −35 till +20 °C, rumsbörvärde, rumsgivarens påverkan, sommarurkoppling, tillskottstimer och blockerat tillskott. Dessutom extra varmvatten, semesterläge, varmvattnets stopptemperatur, elpatron tillåten och extern styrning.
 - **Snabbåterstart:** samma som servicemeny 5.6, kortar återstartstimern till 20 s. Ligger under fjärrstyrningen på /rego och kräver inloggning, se [installationsguiden](docs/install.sv.md#snabbåterstart).
 - **Klocksynk:** pumpens klocka kontrolleras varje timme och ställs automatiskt via meny 10 om den avviker.

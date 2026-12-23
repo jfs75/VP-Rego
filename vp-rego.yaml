@@ -7,8 +7,8 @@
 # WRITES (only when you change a value yourself, never from a timer):
 #   Heat curve (0x0000, menu 1.1, 0..10), Fine adjustment (0x0001, menu 1.2, -10..+10),
 #   Room setpoint (0x0021, menu 1.10, 10..30 °C), Room sensor influence (0x0022, menu 1.11, 0..10),
-#   Summer disconnect (0x0024, menu 1.14, 0..30 °C), Add-heat timer (0x0052, menu 8.1, 1..300 min,
-#   stored in seconds), Add-heat block temperature (0x0053, menu 8.2, -10..+20 °C),
+#   Summer disconnect (0x0024, menu 1.14, 10..30 °C), Add-heat timer (0x0052, menu 8.1, 1..300 min,
+#   stored in seconds), Add-heat block temperature (0x0053, menu 8.2, -10..+20.1 °C, 20.1 = no block),
 #   Coupling difference (0x0002, 2..15), Hot water difference (0x002C, 2..15),
 #   Fast restart (button, moves timer 0x05:0x000A forward, RAM only),
 #   Curve adjustment points at -35..+20 °C outdoor (0x0008-0x001E, every second address, -10..+10),
@@ -286,6 +286,7 @@ sensor:
     ivt_rego6xx_ctrl_id: rego
     ivt_rego6xx_ctrl_cmd: 0x02
     ivt_rego6xx_ctrl_addr: 0x020D
+    id: rum_gt5
     name: "Inne (GT5)"
     unit_of_measurement: "°C"
     device_class: temperature
@@ -465,6 +466,97 @@ sensor:
       sorting_group_id: sg_regl
       sorting_weight: 80
 
+  # Operating mode as the pump itself sees it, 0-25: the text behind "Info" on the pump's start screen.
+  # The codes come from firmware 3.06. On 3.04 the register showed the right code (3) while heating; the
+  # other codes have not been checked there. "Driftläge" below turns the code into text.
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x006A
+    id: driftlage_kod
+    name: "Driftläge kod"
+    internal: true
+    accuracy_decimals: 0
+    filters:
+      - multiply: 10
+
+  # How much the room sensor moves the radiator return setpoint (0x006E) right now. The pump calculates
+  #   setpoint = heat curve + influence (0x0022) x (room setpoint 0x0021 - room temperature GT5).
+  # Checked on 3.04 against three sets of readings, within 0.1 °C. If this stays clearly below 0 the curve
+  # is too high at the current outdoor temperature, and above 0 it is too low.
+  # Not used by the pump in holiday mode or while a time program (menu 4.1) shifts the curve.
+  - platform: template
+    id: rumsgivarens_inverkan
+    name: "Rumsgivarens inverkan"
+    unit_of_measurement: "°C"
+    state_class: measurement
+    accuracy_decimals: 1
+    icon: mdi:home-thermometer
+    update_interval: 30s
+    lambda: |-
+      const float rum = id(rum_gt5).state;
+      const float borv = id(rumsborvarde).state;
+      const float paverkan = id(rumsgivarens_paverkan).state;
+      // A room sensor that is not connected reads about -48 °C.
+      if (std::isnan(rum) || std::isnan(borv) || std::isnan(paverkan) || rum < -40.0f) {
+        return NAN;
+      }
+      return paverkan * (borv - rum);
+    web_server:
+      sorting_group_id: sg_regl
+      sorting_weight: 12
+
+  # Hot water peak (VV-spets): every so many days (menu 2.2) the pump heats the hot water to the peak
+  # temperature (menu 2.6), the last part with the electric heater. Timer 0x04:0x000E (the same word as
+  # 0x06:0x0000, menu 6.1) counts the minutes left, unsigned. The interval 0x002A is also in minutes, 0 = off.
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x04
+    ivt_rego6xx_ctrl_addr: 0x000E
+    id: vvspets_min
+    name: "Varmvattenspets timer rå"
+    internal: true
+    unit_of_measurement: "min"
+    accuracy_decimals: 0
+    filters:
+      - lambda: |-
+          float m = x * 10.0f;
+          return (m < 0.0f) ? (m + 65536.0f) : m;
+
+  - platform: ivt_rego6xx_ctrl
+    ivt_rego6xx_ctrl_id: rego
+    ivt_rego6xx_ctrl_cmd: 0x02
+    ivt_rego6xx_ctrl_addr: 0x002A
+    id: vvspets_intervall
+    name: "Varmvattenspets intervall rå"
+    internal: true
+    unit_of_measurement: "min"
+    accuracy_decimals: 0
+    filters:
+      - lambda: |-
+          float m = x * 10.0f;
+          return (m < 0.0f) ? (m + 65536.0f) : m;
+
+  # Days until the next hot water peak. Unknown when the peak is switched off (interval 0).
+  - platform: template
+    name: "Varmvattenspets om"
+    unit_of_measurement: "d"
+    device_class: duration
+    state_class: measurement
+    accuracy_decimals: 1
+    icon: mdi:calendar-clock
+    update_interval: 60s
+    lambda: |-
+      const float kvar = id(vvspets_min).state;
+      const float intervall = id(vvspets_intervall).state;
+      if (std::isnan(kvar) || std::isnan(intervall) || intervall < 0.5f) {
+        return NAN;
+      }
+      return kvar / 1440.0f;
+    web_server:
+      sorting_group_id: sg_regl
+      sorting_weight: 65
+
   # Add-heat timer (menu 6.2): time left before add-heat may start.
   # Timer register 0x04:0x0000 in seconds, counts down from the add-heat timer setting (0x0052).
   # The component always divides by 10, so ×10 gives seconds and ×10/60 minutes.
@@ -490,8 +582,8 @@ sensor:
   # Timer 0x04:0x000A is held at 3600 while the compressor runs (and set to 3600 at power-on), and
   # counts down once a second after the compressor stops. The pump only copies the lock into timer 0x04:0x0002 while it has a demand,
   # so 0x04:0x0002 alone shows 0 when idle although the lock is still running (verified on 3.04).
-  # With a demand 0x04:0x0002 is used as is: in 3.06 one kind of demand uses 0x0061 (900 s) and
-  # another 0x0062 (300 s), and the pump knows which applies.
+  # With a demand 0x04:0x0002 is used as is: in 3.06 heating waits for 0x0061 (menu 9.9, 900 s) and hot
+  # water for 0x0062 (menu 9.10, 300 s), and with both demands the shorter one counts.
   # Writing 0x04:0x0002 has no effect; "Snabbåterstart (20 s)" under the remote panel on /rego shortens the
   # lock like service menu 5.6, by moving 0x04:0x000A forward.
   - platform: ivt_rego6xx_ctrl
@@ -547,8 +639,8 @@ sensor:
       if ((id(kompressor_gar).has_state() && id(kompressor_gar).state) || t >= 3599.5f) {
         return 0.0f;
       }
-      // With a demand the pump fills in its own value (it can use 0x0062 instead of 0x0061
-      // depending on the kind of demand), so that one wins. It goes negative once the lock is over.
+      // With a demand the pump fills in its own value (hot water uses the shorter 0x0062 instead of
+      // 0x0061), so that one wins. It goes negative once the lock is over.
       if (!std::isnan(raw) && raw != 0.0f) {
         return raw > 0.0f ? raw : 0.0f;
       }
@@ -973,6 +1065,86 @@ binary_sensor:
       sorting_weight: 108
 
 text_sensor:
+  # What the pump is doing and why, in words, from the code in register 0x006A.
+  # The code is checked against the compressor: if they contradict each other for 2 minutes, or the code is
+  # unknown, "Okänt läge" is shown instead of a wrong text (the register could mean something else in
+  # another firmware). The texts are the same as MODE in rego_web.cpp.
+  - platform: template
+    id: driftlage
+    name: "Driftläge"
+    icon: mdi:heat-pump-outline
+    update_interval: 10s
+    lambda: |-
+      static const char *const LAGE[] = {
+          "Vila, inget behov",                           // 0
+          "Värmebehov, väntar på omstart",               // 1
+          "Varmvattenbehov, väntar på omstart",          // 2
+          "Värme: värmepump",                            // 3
+          "Värme: värmepump + tillskott",                // 4
+          "Varmvatten: värmepump",                       // 5
+          "Varmvatten: värmepump + tillskott",           // 6
+          "Värme: enbart tillskott",                     // 7
+          "Varmvatten: enbart tillskott",                // 8
+          "Varmvattenspets: värmepump",                  // 9
+          "Varmvattenspets: värmepump + tillskott",      // 10
+          "Varmvattenspets: enbart tillskott",           // 11
+          "Extra varmvatten: värmepump",                 // 12
+          "Extra varmvatten: värmepump + tillskott",     // 13
+          "Extra varmvatten: enbart tillskott",          // 14
+          "Semester: värmepump",                         // 15
+          "Semester: tillskott",                         // 16
+          "Sommar, inget behov",                         // 17
+          "Vila, inget behov",                           // 18
+          "Värme: värmepump",                            // 19
+          "Värme: värmepump + tillskott",                // 20
+          "Sommar, inget behov",                         // 21
+          "Värme: enbart tillskott",                     // 22
+          "Värme",                                       // 23
+          "Fjärrstyrd värme: värmepump",                 // 24
+          "Fjärrstyrd värme: tillskott",                 // 25
+      };
+      // Compressor in each mode: 0 = stopped, 1 = running, 2 = either.
+      static const uint8_t KOMPR[] = {0, 0, 0, 1, 1, 1, 1, 2, 2, 1, 1, 0, 1, 1, 0, 1, 2, 0, 0, 1, 1, 0, 2, 2, 1, 2};
+      static const int ANTAL = sizeof(KOMPR);
+      static uint32_t felSedan = 0;   // when the code started to contradict the compressor, 0 = it does not
+      static std::string visad;
+
+      std::string text;
+      const float kodVal = id(driftlage_kod).state;
+
+      if (std::isnan(kodVal)) {
+        if (visad.empty()) return {};  // nothing read yet
+        text = "Okänt";
+      } else {
+        const int kod = (int) lroundf(kodVal);
+        const bool kand = (kod >= 0) && (kod < ANTAL);
+        const bool harKompr = id(kompressor_gar).has_state();
+        const bool gar = harKompr && id(kompressor_gar).state;
+        const bool motsagd = kand && harKompr && (KOMPR[kod] != 2) && (gar != (KOMPR[kod] == 1));
+
+        if (!motsagd) {
+          felSedan = 0;
+        } else if (felSedan == 0) {
+          felSedan = std::max<uint32_t>(1, millis());
+        }
+
+        // The code is read every 30 s and the compressor every 10 s, so they may differ for a moment.
+        if (!kand || (felSedan != 0 && millis() - felSedan > 120000UL)) {
+          text = "Okänt läge (" + std::to_string(kod) + ")";
+        } else if (motsagd) {
+          return {};
+        } else {
+          text = LAGE[kod];
+        }
+      }
+
+      if (text == visad) return {};
+      visad = text;
+      return text;
+    web_server:
+      sorting_group_id: sg_drift
+      sorting_weight: 5
+
   # Status text for "Tid till elpatron": Inget behov / Tillskottstimer räknar / Rampar upp / Rampar ner, inget behov / Elpatron igång.
   - platform: template
     id: elpatron_status
@@ -1288,6 +1460,7 @@ number:
     ivt_rego6xx_ctrl_min_value: 10
     ivt_rego6xx_ctrl_max_value: 30
     ivt_rego6xx_ctrl_step: 0.1
+    id: rumsborvarde
     name: "Rumsbörvärde"
     unit_of_measurement: "°C"
     mode: box
@@ -1306,6 +1479,7 @@ number:
     ivt_rego6xx_ctrl_max_value: 10
     ivt_rego6xx_ctrl_step: 1
     ivt_rego6xx_ctrl_factor: 1
+    id: rumsgivarens_paverkan
     name: "Rumsgivarens påverkan"
     mode: box
     icon: mdi:home-thermometer
@@ -1313,13 +1487,13 @@ number:
       sorting_group_id: sg_inst
       sorting_weight: 50
 
-  # Menu 1.14 summer disconnect, 0-30 °C in steps of 0.1.
+  # Menu 1.14 summer disconnect, 10-30 °C in steps of 0.1 (the limits the pump's own menu shows, factory default 18).
   - platform: ivt_rego6xx_ctrl
     ivt_rego6xx_ctrl_id: rego
     ivt_rego6xx_ctrl_cmd_read: 0x02
     ivt_rego6xx_ctrl_cmd_write: 0x03
     ivt_rego6xx_ctrl_addr: 0x0024
-    ivt_rego6xx_ctrl_min_value: 0
+    ivt_rego6xx_ctrl_min_value: 10
     ivt_rego6xx_ctrl_max_value: 30
     ivt_rego6xx_ctrl_step: 0.1
     name: "Sommarurkoppling"
@@ -1348,13 +1522,16 @@ number:
       sorting_group_id: sg_inst
       sorting_weight: 95
 
+  # Menu 8.2: add-heat may only heat the house when it is colder outside than this. 20.1 = no block, the
+  # factory default in 3.06. According to 3.06 the block also applies when add-heat should step in for a
+  # compressor stopped by an alarm, but not to extra hot water or the hot water peak.
   - platform: ivt_rego6xx_ctrl
     ivt_rego6xx_ctrl_id: rego
     ivt_rego6xx_ctrl_cmd_read: 0x02
     ivt_rego6xx_ctrl_cmd_write: 0x03
     ivt_rego6xx_ctrl_addr: 0x0053
     ivt_rego6xx_ctrl_min_value: -10
-    ivt_rego6xx_ctrl_max_value: 20
+    ivt_rego6xx_ctrl_max_value: 20.1
     ivt_rego6xx_ctrl_step: 0.1
     name: "Blockerat tillskott"
     unit_of_measurement: "°C"
@@ -1463,6 +1640,9 @@ number:
 
   # Electric heater allowed: 1 = allowed, 0 = off (0x03:0x003B).
   # Controlled with the switch "Elpatron tillåten".
+  # According to 3.06, 0 only stops add-heat that would help the heat pump. The heater is still used for
+  # extra hot water and the hot water peak, and as a backup when an alarm has stopped the compressor for
+  # as long as the alarm timer (0x0060, 60 min).
   - platform: ivt_rego6xx_ctrl
     ivt_rego6xx_ctrl_id: rego
     ivt_rego6xx_ctrl_cmd_read: 0x02
