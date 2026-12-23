@@ -327,6 +327,25 @@ bool RegoWebHandler::canHandle(AsyncWebServerRequest* request) const
     return (1U == url.size()) && ('/' == url.c_str()[0]) && (false == request->hasArg("esphome"));
 }
 
+bool RegoWebHandler::isPanelAllowed(AsyncWebServerRequest* request) const
+{
+    if ((nullptr == s_user) || (nullptr == s_pass) || ('\0' == *s_user) || ('\0' == *s_pass))
+    {
+        /* No login set (yet): locked, not open. The login is set at the end of the boot, after the web server
+         * has started, and it could be missing from someone's configuration. */
+        request->send(503, "application/json", "{\"ok\":false}");
+        return false;
+    }
+
+    if (false == request->authenticate(s_user, s_pass))
+    {
+        request->requestAuthentication();
+        return false;
+    }
+
+    return true;
+}
+
 void RegoWebHandler::handleRequest(AsyncWebServerRequest* request)
 {
     char        urlBuf[AsyncWebServerRequest::URL_BUF_SIZE];
@@ -451,9 +470,8 @@ void RegoWebHandler::handleRequest(AsyncWebServerRequest* request)
     else if ("/rego/key" == url)
     {
         /* Every panel action (keys, knob, access level) needs the web server login. */
-        if ((nullptr != s_user) && (false == request->authenticate(s_user, s_pass)))
+        if (false == isPanelAllowed(request))
         {
-            request->requestAuthentication();
             return;
         }
 
@@ -463,9 +481,8 @@ void RegoWebHandler::handleRequest(AsyncWebServerRequest* request)
     else if ("/rego/restart" == url)
     {
         /* Fast restart is panel control too: it needs the login. */
-        if ((nullptr != s_user) && (false == request->authenticate(s_user, s_pass)))
+        if (false == isPanelAllowed(request))
         {
-            request->requestAuthentication();
             return;
         }
 
@@ -475,9 +492,8 @@ void RegoWebHandler::handleRequest(AsyncWebServerRequest* request)
     else if ("/rego/auth" == url)
     {
         /* Asked when the panel is unlocked on the page, so the login comes up right away. */
-        if ((nullptr != s_user) && (false == request->authenticate(s_user, s_pass)))
+        if (false == isPanelAllowed(request))
         {
-            request->requestAuthentication();
             return;
         }
 

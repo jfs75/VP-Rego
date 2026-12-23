@@ -40,7 +40,7 @@ All passwords and keys for VP-Rego live in `vp-rego/secrets.yaml`, separate from
 | `rego_wifi_password` | Your Wi-Fi password |
 | `rego_api_key` | Encryption key for Home Assistant, see below |
 | `rego_ap_password` | Password for the fallback network "VP-Rego fallback", at least 8 characters |
-| `rego_web_user` | User name for the ESPHome page and for raising the access level on /rego |
+| `rego_web_user` | User name for the ESPHome page and for controlling the panel on /rego |
 | `rego_web_password` | Password for the same login |
 
 **The API key** is 32 random bytes in base64: 44 characters ending in `=`. Make your own with the *Generate* button on [esphome.io/components/api](https://esphome.io/components/api.html), or with:

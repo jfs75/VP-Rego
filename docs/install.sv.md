@@ -40,7 +40,7 @@ Alla lösenord och nycklar för VP-Rego ligger i `vp-rego/secrets.yaml`, separat
 | `rego_wifi_password` | Lösenordet till ditt wifi |
 | `rego_api_key` | Krypteringsnyckel för Home Assistant, se nedan |
 | `rego_ap_password` | Lösenord till reservnätet "VP-Rego fallback", minst 8 tecken |
-| `rego_web_user` | Användarnamn för ESPHome-sidan och för att höja behörigheten på /rego |
+| `rego_web_user` | Användarnamn för ESPHome-sidan och för att fjärrstyra panelen på /rego |
 | `rego_web_password` | Lösenord till samma inloggning |
 
 **API-nyckeln** ska vara 32 slumpmässiga byte i base64, alltså 44 tecken som slutar med `=`. Skapa en egen med knappen *Generate* på [esphome.io/components/api](https://esphome.io/components/api.html), eller med:

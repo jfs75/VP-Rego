@@ -44,7 +44,7 @@ public:
     /** Handle the request. */
     void handleRequest(AsyncWebServerRequest* request) override;
 
-    /** Login that is asked for only when raising the access level above KUND1. */
+    /** Login for all remote control of the panel: keys, knob, access level and fast restart. */
     static void setAccessAuth(const char* username, const char* password)
     {
         s_user = username;
@@ -55,8 +55,11 @@ private:
 
     IVTRego6xxCtrl* m_ctrl; /**< The controller. */
 
-    static const char* s_user; /**< User name for raising the access level. */
-    static const char* s_pass; /**< Password for raising the access level. */
+    /** True if the request carries the login for the panel. Otherwise the answer has been sent. */
+    bool isPanelAllowed(AsyncWebServerRequest* request) const;
+
+    static const char* s_user; /**< User name for the panel control. */
+    static const char* s_pass; /**< Password for the panel control. */
 };
 
 } /* namespace ivt_rego6xx_ctrl */
